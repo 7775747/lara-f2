@@ -103,6 +103,9 @@ struct lara: App {
                     mgr.sceneIsActive = true
                     init_offsets()
                     offsets_init()
+                    if !CommandLine.arguments.contains("-profiletest") && !CommandLine.arguments.contains("-profilenet") {
+                        RemoteProfileUpdater.shared.startAsync()
+                    }
                     iconthememgr.startPendingFixupIfPossible()
                     // beautiful name root
                     // thanks
@@ -114,6 +117,22 @@ struct lara: App {
                             setvbuf(fp, nil, _IONBF, 0)
                         }
                         freopen(autorunLogPath, "a", stderr)
+                        if CommandLine.arguments.contains("-profiletest") {
+                            let ok = RemoteProfileUpdater.shared.runSelfTest()
+                            print("[profiletest] exit=\(ok ? 0 : 1)")
+                            fflush(stdout)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(ok ? 0 : 1) }
+                            return
+                        }
+                        if CommandLine.arguments.contains("-profilenet") {
+                            let offline = CommandLine.arguments.contains("-profilenetoffline")
+                            let bad = CommandLine.arguments.contains("-profilenetbad")
+                            _ = RemoteProfileUpdater.shared.runProbe(offline: offline, bad: bad)
+                            if CommandLine.arguments.contains("-profilenetonly") {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+                                return
+                            }
+                        }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             mgr.run { success in
                                 print(String(format: "[autorun] success=%d dsready=%d kbase=0x%llx kslide=0x%llx proc=0x%llx task=0x%llx",

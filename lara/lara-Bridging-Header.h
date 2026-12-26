@@ -8,6 +8,7 @@
 
 #import "darksword.h"
 #import "offsets.h"
+#import "offsets_profile.h"
 #import "utils.h"
 #import "vnode.h"
 #import "apfs.h"
