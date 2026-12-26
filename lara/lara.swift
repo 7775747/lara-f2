@@ -179,6 +179,13 @@ struct lara: App {
                                                     fflush(stdout)
                                                     mgr.respring()
                                                 }
+                                            } else {
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                                    print("[lifetest] teardown+exit")
+                                                    fflush(stdout)
+                                                    mgr.teardownForLifecycle(reason: "lifetest-done", reinitAfter: false)
+                                                    exit(0)
+                                                }
                                             }
                                         }
                                     }
