@@ -195,14 +195,18 @@ final class RemoteProfileUpdater {
 
         let paths = cachePaths(machine: machine, build: build)
         var cachedEtag = ""
-        if let s = try? String(contentsOf: paths.etag, encoding: .utf8) {
+        // Only send If-None-Match when the matching cached profile file exists.
+        // An older build's ETag file can outlive/rename the profile path; a 304
+        // without a local body must never be treated as a cache hit.
+        if FileManager.default.fileExists(atPath: paths.profile.path),
+           let s = try? String(contentsOf: paths.etag, encoding: .utf8) {
             cachedEtag = s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let urls = profileURLs(machine: machine, build: build, mode: mode)
         var lastErr = "no-url"
         for (_, url) in urls.enumerated() {
             let etag = cachedEtag
-            let r = (mode == "startup")
+            var r = (mode == "startup")
                 ? fetchOnce(urlString: url, etag: etag, timeout: 6)
                 : fetchWithBackoff(urlString: url, etag: etag, timeout: 8)
             if r.status == 304 {
@@ -212,8 +216,15 @@ final class RemoteProfileUpdater {
                 if cok {
                     return (true, "etag-hit")
                 }
-                lastErr = "cache-invalid:\(cerr)"
-                continue
+                // Stale ETag (profile path/version changed or body missing):
+                // drop the ETag and unconditionally refetch the full profile.
+                print("[remote] ETAG STALE cache_verify=0 err=\(cerr); refetching unconditionally")
+                fflush(stdout)
+                try? FileManager.default.removeItem(at: paths.etag)
+                cachedEtag = ""
+                r = (mode == "startup")
+                    ? fetchOnce(urlString: url, etag: nil, timeout: 6)
+                    : fetchWithBackoff(urlString: url, etag: nil, timeout: 8)
             }
             if r.status != 200 {
                 let detail = r.error.isEmpty ? "http-\(r.status)" : r.error
