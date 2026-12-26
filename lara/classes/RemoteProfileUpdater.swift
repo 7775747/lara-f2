@@ -34,7 +34,8 @@ final class RemoteProfileUpdater {
 
     static let primaryBase = "https://lara-f2.pages.dev/v1"
     static let rawFallbackBase = "https://raw.githubusercontent.com/Ping-2o/lara-f2/main/lara/remote_profiles"
-    static let rawUnsignedBase = "https://raw.githubusercontent.com/Ping-2o/ios-offsets-db/main/profiles/lara"
+    static let rawSignedBase = "https://raw.githubusercontent.com/Ping-2o/ios-offsets-db/main/profiles/lara"
+    static let rawUnsignedBase = "https://raw.githubusercontent.com/Ping-2o/lara-f2/main/lara/offsets_profiles"
 
     private let session: URLSession
 
@@ -116,8 +117,15 @@ final class RemoteProfileUpdater {
             let unsigned = "\(Self.rawUnsignedBase)/\(machine.lowercased())-\(build.lowercased()).json"
             return [unsigned]
         }
+        if mode == "raw" {
+            return [
+                "\(Self.rawSignedBase)/\(machine.lowercased())-\(build.lowercased()).json",
+                "\(Self.rawFallbackBase)/\(lower)"
+            ]
+        }
         return [
             "\(Self.primaryBase)/profile/\(m)/\(b).json",
+            "\(Self.rawSignedBase)/\(machine.lowercased())-\(build.lowercased()).json",
             "\(Self.rawFallbackBase)/\(lower)"
         ]
     }
@@ -216,8 +224,8 @@ final class RemoteProfileUpdater {
         }
         let urls = profileURLs(machine: machine, build: build, mode: mode)
         var lastErr = "no-url"
-        for (idx, url) in urls.enumerated() {
-            let etag = idx == 0 ? cachedEtag : ""
+        for (_, url) in urls.enumerated() {
+            let etag = cachedEtag
             let r = fetchWithBackoff(urlString: url, etag: etag, timeout: 8)
             if r.status == 304 {
                 let (cok, cerr) = verifyCached(machine: machine, build: build)
@@ -281,8 +289,21 @@ final class RemoteProfileUpdater {
         }
     }
 
-    func runProbe(offline: Bool, bad: Bool) -> Bool {
-        let mode = offline ? "offline" : (bad ? "bad" : "normal")
+    private func clearCacheIfRequested() {
+        guard CommandLine.arguments.contains("-profileclear") else { return }
+        let (machine, build, _) = currentIdentity()
+        let paths = cachePaths(machine: machine, build: build)
+        let fm = FileManager.default
+        try? fm.removeItem(at: paths.profile)
+        try? fm.removeItem(at: paths.etag)
+        try? fm.removeItem(at: paths.source)
+        print("[remote] cache cleared machine=\(machine) build=\(build)")
+        fflush(stdout)
+    }
+
+    func runProbe(offline: Bool, bad: Bool, raw: Bool = false) -> Bool {
+        clearCacheIfRequested()
+        let mode = offline ? "offline" : (bad ? "bad" : (raw ? "raw" : "normal"))
         let r = runUpdate(mode: mode)
         print("[profilenet] mode=\(mode) result=\(r.ok ? 1 : 0) status=\(r.status)")
         fflush(stdout)
@@ -321,12 +342,12 @@ final class RemoteProfileUpdater {
 
         // 1) tampered signature
         if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any],
-           var sig = obj["signature"] as? String {
+           var sig = obj["signature_ed25519"] as? String {
             if let first = sig.first {
                 sig.removeFirst()
-                sig.append(first == "A" ? "B" : "A")
+                sig.append(first == "0" ? "1" : "0")
             }
-            obj["signature"] = sig
+            obj["signature_ed25519"] = sig
             if let bad = try? JSONSerialization.data(withJSONObject: obj) {
                 let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
                 report("tampered_signature_reject", !ok, "err=\(err)")
@@ -362,12 +383,28 @@ final class RemoteProfileUpdater {
             } else { report("payload_build_mismatch_reject", false, "encode-failed") }
         }
 
-        // 5) signed payload with wrong kernel_uuid (fixture) must reject
-        if let badUuid = loadFixture("selftest_bad_uuid.signed") {
-            let (ok, err) = verifySigned(badUuid, machine: "iPhone17,5", build: "24A435")
-            report("kernel_uuid_mismatch_reject", !ok, "err=\(err)")
-        } else {
-            report("kernel_uuid_mismatch_reject", false, "missing fixture")
+        // 5) tampered profile payload (sha256/signature must reject)
+        if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any],
+           var prof = obj["profile"] as? [String: Any],
+           var lo = prof["lara_offsets"] as? [String: Any] {
+            if let v = lo["off_proc_p_pid"] as? NSNumber {
+                lo["off_proc_p_pid"] = NSNumber(value: v.uint64Value + 1)
+                prof["lara_offsets"] = lo
+                obj["profile"] = prof
+                if let bad = try? JSONSerialization.data(withJSONObject: obj) {
+                    let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                    report("tampered_payload_reject", !ok, "err=\(err)")
+                } else { report("tampered_payload_reject", false, "encode-failed") }
+            } else { report("tampered_payload_reject", false, "payload-shape") }
+        }
+
+        // 5b) envelope kernel_uuid mismatch must reject (signature still valid)
+        if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any] {
+            obj["kernel_uuid"] = "00000000-0000-0000-0000-000000000000"
+            if let bad = try? JSONSerialization.data(withJSONObject: obj) {
+                let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                report("kernel_uuid_mismatch_reject", !ok, "err=\(err)")
+            } else { report("kernel_uuid_mismatch_reject", false, "encode-failed") }
         }
 
         // 6) unknown build fail-closed still holds

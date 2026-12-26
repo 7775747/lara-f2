@@ -127,7 +127,8 @@ struct lara: App {
                         if CommandLine.arguments.contains("-profilenet") {
                             let offline = CommandLine.arguments.contains("-profilenetoffline")
                             let bad = CommandLine.arguments.contains("-profilenetbad")
-                            _ = RemoteProfileUpdater.shared.runProbe(offline: offline, bad: bad)
+                            let raw = CommandLine.arguments.contains("-profilenetraw")
+                            _ = RemoteProfileUpdater.shared.runProbe(offline: offline, bad: bad, raw: raw)
                             if CommandLine.arguments.contains("-profilenetonly") {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
                                 return

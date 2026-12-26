@@ -176,9 +176,10 @@
     "zero_template_sha256": "9c04e4cff00cd8635cbf1cb25544193eb613a52d53461d7d3206fe166ff65cfe",
     "zero_template_size": 65536
   },
-  "generated_at": "2026-12-26T11:38:17Z",
+  "generated_at": "2026-12-26T12:03:31Z",
   "generated_from": "data/offsets.db",
   "kernel_sha256": "81809bdf30bd19ef61fee53345621cb171a34c7dafcc7ab122cd5ff67e1ac672",
+  "kernel_uuid": "E575AB61-4149-373F-8E0E-A7AD26E41C12",
   "lara_offsets": {
     "off_arm_kernel_saved_state_sp": 96,
     "off_filedesc_fd_cdir": 72,
