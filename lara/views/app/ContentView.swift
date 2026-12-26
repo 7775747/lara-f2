@@ -67,19 +67,37 @@ struct ContentView: View {
                 if mgr.dsready {
                     Image(systemName: "checkmark.circle")
                 } else if mgr.dsrunning {
-                    HStack {
-                        Text("\(Int(mgr.dsprogress * 100))%")
-                        ProgressView()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        HStack {
+                            Text("\(Int(mgr.dsprogress * 100))%")
+                            ProgressView()
+                        }
+                        if !mgr.dsstatus.isEmpty {
+                            Text(mgr.dsstatus)
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 } else if mgr.dsattempted && mgr.dsfailed {
                     Image(systemName: "xmark.circle")
                 }
             }) {
-                Button("Run Exploit", action: {
+                Button((mgr.dsattempted && mgr.dsfailed) ? "Retry Exploit" : "Run Exploit", action: {
                     offsets_init()
                     mgr.run()
                 })
                 .disabled(mgr.dsready || mgr.dsrunning || isdebugged())
+            }
+            if mgr.dsrunning {
+                Button("Cancel Exploit", role: .destructive) {
+                    mgr.cancelRun()
+                }
+            }
+            if !mgr.dsstatus.isEmpty && !mgr.dsready && !mgr.dsrunning {
+                Text(mgr.dsstatus)
+                    .font(.footnote)
+                    .foregroundColor(mgr.dsfailed ? .red : .secondary)
             }
             
             if !mgr.hasOffsets {

@@ -58,6 +58,7 @@ final class laramgr: ObservableObject {
     @Published var dsattempted: Bool = false
     @Published var dsfailed: Bool = false
     @Published var dsprogress: Double = 0.0
+    @Published var dsstatus: String = ""
     @Published var kernbase: UInt64 = 0
     @Published var kernslide: UInt64 = 0
     
@@ -118,6 +119,10 @@ final class laramgr: ObservableObject {
     
     func run(completion: ((Bool) -> Void)? = nil) {
         guard !dsrunning, !lifecycleTeardownInFlight else {
+            let why = dsrunning ? "exploit already running" : "lifecycle teardown in progress"
+            print("[run] blocked: \(why)")
+            fflush(stdout)
+            dsstatus = dsrunning ? "Exploit already running" : "Lifecycle teardown in progress — tap Run again"
             completion?(false)
             return
         }
@@ -126,11 +131,18 @@ final class laramgr: ObservableObject {
         dsfailed = false
         dsattempted = true
         dsprogress = 0.0
+        dsstatus = "Starting exploit"
         log = ""
+        print("[run] starting exploit")
+        fflush(stdout)
         
         ds_set_log_callback { messageCStr in
             guard let messageCStr else { return }
             let message = String(cString: messageCStr)
+            if gAutorunMode {
+                print("(ds) \(message)")
+                fflush(stdout)
+            }
             DispatchQueue.main.async {
                 laramgr.shared.logmsg("(ds) \(message)")
             }
@@ -138,6 +150,13 @@ final class laramgr: ObservableObject {
         ds_set_progress_callback { progress in
             DispatchQueue.main.async {
                 laramgr.shared.dsprogress = progress
+            }
+        }
+        ds_set_status_callback { statusCStr in
+            guard let statusCStr else { return }
+            let status = String(cString: statusCStr)
+            DispatchQueue.main.async {
+                laramgr.shared.dsstatus = status
             }
         }
         
@@ -163,6 +182,11 @@ final class laramgr: ObservableObject {
                     globallogger.divider()
                 } else {
                     self.dsfailed = true
+                    if self.dsstatus.isEmpty {
+                        self.dsstatus = "Exploit failed (code \(result))"
+                    }
+                    print("[run] exploit failed result=\(result) status=\(self.dsstatus)")
+                    fflush(stdout)
                     self.logmsg("\nexploit failed.\n")
                     globallogger.log("exploit failed.")
                     globallogger.divider()
@@ -179,6 +203,15 @@ final class laramgr: ObservableObject {
         }
     }
     
+    func cancelRun() {
+        guard dsrunning else { return }
+        ds_request_cancel()
+        dsstatus = "Cancelling..."
+        print("[run] cancel requested")
+        fflush(stdout)
+        logmsg("(ds) cancel requested")
+    }
+
     func logmsg(_ message: String) {
         DispatchQueue.main.async {
             self.log += message + "\n"

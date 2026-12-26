@@ -14,6 +14,7 @@ enum taboptions {
 }
 
 var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
+var gAutorunMode: Bool = false
 
 @main
 struct lara: App {
@@ -98,14 +99,21 @@ struct lara: App {
                 IconThemeFixupView()
             }
             .onAppear {
-                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest")
+                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest")
+                gAutorunMode = isAutorun
                 if isAutorun {
                     let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
                     let autorunLogPath = docsPath + "/lara_autorun.log"
                     if let fp = freopen(autorunLogPath, "w", stdout) {
                         setvbuf(fp, nil, _IONBF, 0)
+                        setbuf(fp, nil)
                     }
-                    freopen(autorunLogPath, "a", stderr)
+                    if let efp = freopen(autorunLogPath, "a", stderr) {
+                        setvbuf(efp, nil, _IONBF, 0)
+                        setbuf(efp, nil)
+                    }
+                    fflush(stdout)
+                    fflush(stderr)
                 }
                 mgr.sceneIsActive = true
                 if CommandLine.arguments.contains("-slideclear") {
