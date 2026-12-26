@@ -54,8 +54,10 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "About", icon: "info.circle")) {
-                    AppInfoCell()
-                    NavigationLink("Credits", destination: CreditsView())
+                    NavigationLink(destination: AboutView()) {
+                        AboutSummaryCell()
+                    }
+                    NavigationLink("Credits & Acknowledgments", destination: CreditsView())
                 }
                 
                 Section(header: HeaderLabel(text: "Exploit", icon: "ant")) {

@@ -4,8 +4,8 @@
 > disclosure. Target: `iPhone17,5` / iOS 27.0 RC `24A435` only.
 
 `lara/kexploit/libkrw.m` is the self-contained F2 kernel R/W backend that this fork uses in
-place of lara's original DarkSword exploit. It is declared in
-`lara/kexploit/libkrw.h` and called by `darksword.m`'s `ds_*` wrappers and by every
+place of lara's original upstream exploit. It is declared in
+`lara/kexploit/libkrw.h` and called by `krw_bridge.m`'s `ds_*` wrappers and by every
 post-exploit feature (`pe/vfs.m`, `pe/sbx.m`, `pe/apfs.m`, `decrypt.m`, `TaskRop/vm.m`,
 `ota.m`, `screentime.m`).
 
@@ -119,7 +119,7 @@ small and loops bounded.
 
 ## 4. lara's `ds_*` wrappers
 
-`lara/kexploit/darksword.m` maps lara's feature API onto libkrw:
+`lara/kexploit/krw_bridge.m` maps lara's feature API onto libkrw:
 
 | lara API | libkrw implementation |
 |---|---|

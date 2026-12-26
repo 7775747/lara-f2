@@ -25,8 +25,8 @@
 ## What this fork is
 
 **lara** (upstream: [rooootdev/lara](https://github.com/rooootdev/lara)) is a customization
-toolbox that originally used the DarkSword kernel exploit. **This fork replaces that exploit
-path entirely** with our device-proven **ANE F2 plane-ID** kernel R/W chain on the iPhone 16e
+toolbox that originally shipped with a different kernel exploit. **This fork replaces that
+exploit path entirely** with our device-proven **ANE F2 plane-ID** kernel R/W chain on the iPhone 16e
 (`iPhone17,5`) / iOS 27.0 RC (`24A435`), exposed through our **libkrw** backend
 (`lara/kexploit/libkrw.m` + `f2leak_tpl.hwx` / `leak23.hwx`).
 
@@ -361,7 +361,7 @@ stale `krw_*`/`leak_*` files) and a 1.5 s backoff; reboot if the ANE state stays
 ### libkrw: the device-proven backend
 
 `lara/kexploit/libkrw.m` is the backend behind lara's `ds_*` wrappers and all features. It
-is independent of lara's original DarkSword path:
+is independent of lara's original upstream exploit path:
 
 * **Transport**: `dlopen` `AppleNeuralEngine`, resolve `_ANEModel`/`_ANESandboxingHelper`/
   `_ANEDaemonConnection`, retain `daemonConnection` (fallback `userDaemonConnection`), and
@@ -747,7 +747,7 @@ lara/
     libkrw.h/.m                 F2 backend: slide pin, kread/kwrite, ANE ctx walk, cap fix
     f2leak_tpl.hwx              21-op read model template (294,912 B)
     leak23.hwx                  23-op write model template (294,912 B)
-    darksword.h/.m              lara ds_* wrappers over libkrw
+    krw_bridge.h/.m              lara ds_* wrappers over libkrw
     offsets.h/.m                27.0 24A435 offsets (vm_map, namecache, proc_ro, thread/task)
     pe/sbx.m                    SBX escape Option B (single-node relink)
     pe/vfs.m                    VFS init, overwrite, namecache listdir
@@ -772,7 +772,7 @@ Excluded from this fork: prebuilt `*.ipa` / `*.ipa.zip`, `build/`, `__pycache__/
 ## Credits
 
 * **Upstream lara** — [rooootdev/lara](https://github.com/rooootdev/lara) and its
-  contributors: the toolbox UI, feature set, and original DarkSword-based exploit path.
+  contributors: the toolbox UI, feature set, and original upstream exploit path.
   Upstream credits include opa334 (kernel exploit PoC, ChOma, XPF), AppInstaller iOS
   (offsets), AlfieCG (`libgrabkernel2`), 0xjohnny (OTA blocker), and everyone who
   contributed.

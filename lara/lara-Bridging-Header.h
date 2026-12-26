@@ -6,7 +6,7 @@
 @import UIKit;
 #import <Foundation/Foundation.h>
 
-#import "darksword.h"
+#import "krw_bridge.h"
 #import "offsets.h"
 #import "offsets_profile.h"
 #import "utils.h"
