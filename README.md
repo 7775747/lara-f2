@@ -3,6 +3,7 @@
   <h1>lara — ANE F2 fork</h1>
   <p><b>lara customization toolbox, ported to our ANE F2 plane-ID kernel R/W exploit.</b><br>
   iPhone 16e (<code>iPhone17,5</code>) · iOS 27.0 RC <code>24A435</code> · libkrw F2 backend · data-only post-exploit SBX/VFS</p>
+  <p><b>Release v1.0.0</b> — signed IPA: <a href="https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.0"><code>lara-f2.ipa</code></a></p>
   <p>
     <a href="#exploitation">Exploitation</a> •
     <a href="#post-exploit-sbxvfs">Post-exploit SBX/VFS</a> •
@@ -94,15 +95,27 @@ not include the Terminus `terminus/` sources or profile tooling. See
 | **Bug status** | ANE plane-ID bug fixed in 27.3 beta 1 (`24C5037i`); CVE-2026-132412 fixed in 27.2 — both live on 24A435 |
 | **Primitive** | Data-only arbitrary 64-bit kernel read/write (RW zones only) |
 
-`isunsupported.swift` rejects any iOS 27 build other than `27.0.0` and any machine other
-than `iPhone17,5`; iOS 16–26 paths are upstream-only. There are no offsets for other
-builds, and the app will not guess them.
+`isunsupported.swift` gates the exploit run to `iPhone17,5` / iOS `27.0.0`; iOS 16–26
+paths are upstream-only. Bundled offsets profiles cover five builds (24A435, 24A437,
+24B115, 24B156, 24C69, all 68/68) and are selected by `hw.machine` + `kern.osversion`;
+signed remote profiles can update the cache via `lara-f2.pages.dev`. Unknown/incomplete
+builds fail closed, and the app never guesses offsets.
 
 ---
 
 ## Quick start
 
+**Release v1.0.0**: download `lara-f2.ipa` (and `lara-f2.ipa.sha256`) from
+[GitHub Releases](https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.0). The attached
+IPA is a development-signed build for the owner's `iPhone17,5` / `24A435` device
+(`com.example.calk1.lara`, team `3X5K7V8H2L`); re-sign with your own team/bundle id for
+another device, then install with `devicectl`/AltStore/TrollStore. Verify the IPA sha256
+before installing.
+
 ```bash
+# release IPA (from repo root after build)
+shasum -a 256 lara-f2.ipa
+
 # unsigned verification
 xcodebuild -project lara.xcodeproj -scheme lara -configuration Release -sdk iphoneos \
   -derivedDataPath /tmp/lara_dd build CODE_SIGNING_ALLOWED=NO
@@ -774,6 +787,8 @@ Excluded from this fork: prebuilt `*.ipa` / `*.ipa.zip`, `build/`, `__pycache__/
   primitives, CVE-2026-132412 slide pin, libkrw F2 backend, and the data-only post-exploit
   SBX/VFS implementation (SBX escape Option B, VFS overwrite, namecache File Manager, APFS,
   App Decrypt, OTA/ScreenTime via VFS).
+* **Profiles & signing** — `Ping-2o/ios-offsets-db` (generated Terminus/lara profiles,
+  Ed25519 signing) and the read-only `lara-f2.pages.dev` profile Worker/Pages endpoint.
 
 ---
 
