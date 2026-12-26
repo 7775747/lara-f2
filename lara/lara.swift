@@ -13,7 +13,6 @@ enum taboptions {
     case applying, tweaks, files, logs
 }
 
-let g_isunsupported: Bool = isunsupported()
 var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 
 @main
@@ -99,24 +98,27 @@ struct lara: App {
                 IconThemeFixupView()
             }
             .onAppear {
-                if !isunsupported() {
-                    mgr.sceneIsActive = true
-                    init_offsets()
-                    offsets_init()
-                    if !CommandLine.arguments.contains("-profiletest") && !CommandLine.arguments.contains("-profilenet") {
-                        RemoteProfileUpdater.shared.startAsync()
+                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest")
+                if isAutorun {
+                    let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
+                    let autorunLogPath = docsPath + "/lara_autorun.log"
+                    if let fp = freopen(autorunLogPath, "w", stdout) {
+                        setvbuf(fp, nil, _IONBF, 0)
                     }
-                    iconthememgr.startPendingFixupIfPossible()
-                    // beautiful name root
-                    // thanks
-                    mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
-                    if CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") {
-                        let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
-                        let autorunLogPath = docsPath + "/lara_autorun.log"
-                        if let fp = freopen(autorunLogPath, "w", stdout) {
-                            setvbuf(fp, nil, _IONBF, 0)
-                        }
-                        freopen(autorunLogPath, "a", stderr)
+                    freopen(autorunLogPath, "a", stderr)
+                }
+                mgr.sceneIsActive = true
+                _ = RemoteProfileUpdater.shared.ensureProfileForStartup()
+                offsets_init()
+                init_offsets()
+                if !CommandLine.arguments.contains("-profiletest") && !CommandLine.arguments.contains("-profilenet") {
+                    RemoteProfileUpdater.shared.startAsync()
+                }
+                iconthememgr.startPendingFixupIfPossible()
+                // beautiful name root
+                // thanks
+                mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
+                if isAutorun {
                         if CommandLine.arguments.contains("-profiletest") {
                             let ok = RemoteProfileUpdater.shared.runSelfTest()
                             print("[profiletest] exit=\(ok ? 0 : 1)")
@@ -311,9 +313,6 @@ struct lara: App {
                             }
                         }
                     }
-                } else {
-                    Alertinator.shared.alert(title: "This device is not supported!", body: "We apologize, but this device is currently not supported by Lara. Possible reasons: \n- You are on an unsupported iOS version (Supported: iOS 16.0 - iOS 18.7.1, iOS 26.0 - iOS 26.0.1, iOS 27.0 on iPhone17,5) \n- A debugger is attached.", actionLabel: "Exit App", action: { exitinator() })
-                }
             }
             .onChange(of: scenephase, perform: handleScenePhase)
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in

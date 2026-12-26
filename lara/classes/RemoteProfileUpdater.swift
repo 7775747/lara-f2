@@ -2,13 +2,12 @@
 //  RemoteProfileUpdater.swift
 //  lara
 //
-//  Signed remote offsets profile distribution:
-//  - bundled JSON is always loaded first by offsets_profile.m
-//  - async fetch https://lara-f2.pages.dev/v1/profile/<machine>/<build>.json
-//    with raw-GitHub signed fallback when the Worker is unavailable
+//  Profile-only signed offsets distribution:
+//  - offsets come ONLY from https://lara-f2.pages.dev/v1/profile/<machine>/<build>.json
 //  - Ed25519 signature verified with the embedded key (CryptoKit)
-//  - ETag/If-None-Match + cache in Library/Caches/offsets_profiles
-//  - cache is applied on the next offsets_init/restart; invalid/unsigned
+//  - cache in Library/Caches/offsets_profiles; startup uses valid cache or
+//    synchronously fetches from the Worker; later launches refresh with ETag
+//  - no bundled profiles, no hardcoded/fallback offsets; invalid/unsigned
 //    profiles are rejected and never overwrite the cache
 //
 
@@ -33,9 +32,6 @@ final class RemoteProfileUpdater {
     static let shared = RemoteProfileUpdater()
 
     static let primaryBase = "https://lara-f2.pages.dev/v1"
-    static let rawFallbackBase = "https://raw.githubusercontent.com/Ping-2o/lara-f2/main/lara/remote_profiles"
-    static let rawSignedBase = "https://raw.githubusercontent.com/Ping-2o/ios-offsets-db/main/profiles/lara"
-    static let rawUnsignedBase = "https://raw.githubusercontent.com/Ping-2o/lara-f2/main/lara/offsets_profiles"
 
     private let session: URLSession
 
@@ -109,25 +105,10 @@ final class RemoteProfileUpdater {
     private func profileURLs(machine: String, build: String, mode: String) -> [String] {
         let m = encodedPathSegment(machine)
         let b = encodedPathSegment(build)
-        let lower = "\(machine.lowercased())-\(build.lowercased()).signed.json"
         if mode == "offline" {
             return ["http://127.0.0.1:9/v1/profile/\(m)/\(b).json"]
         }
-        if mode == "bad" {
-            let unsigned = "\(Self.rawUnsignedBase)/\(machine.lowercased())-\(build.lowercased()).json"
-            return [unsigned]
-        }
-        if mode == "raw" {
-            return [
-                "\(Self.rawSignedBase)/\(machine.lowercased())-\(build.lowercased()).json",
-                "\(Self.rawFallbackBase)/\(lower)"
-            ]
-        }
-        return [
-            "\(Self.primaryBase)/profile/\(m)/\(b).json",
-            "\(Self.rawSignedBase)/\(machine.lowercased())-\(build.lowercased()).json",
-            "\(Self.rawFallbackBase)/\(lower)"
-        ]
+        return ["\(Self.primaryBase)/profile/\(m)/\(b).json"]
     }
 
     // MARK: - HTTP
@@ -186,20 +167,15 @@ final class RemoteProfileUpdater {
     // MARK: - Index
 
     private func fetchIndex(mode: String) -> String {
-        if mode == "offline" { return "index-offline" }
-        let urls = [
-            "\(Self.primaryBase)/index.json",
-            "https://raw.githubusercontent.com/Ping-2o/ios-offsets-db/main/profiles/index.json"
-        ]
-        for u in urls {
-            let r = fetchOnce(urlString: u, etag: nil, timeout: 5)
-            if r.status == 200, let d = r.data,
-               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-               let builds = obj["builds"] as? [Any] {
-                print("[remote] index url=\(u) status=200 builds=\(builds.count)")
-                fflush(stdout)
-                return "index-ok:\(builds.count)"
-            }
+        if mode == "offline" || mode == "startup" { return "index-skipped" }
+        let u = "\(Self.primaryBase)/index.json"
+        let r = fetchOnce(urlString: u, etag: nil, timeout: 5)
+        if r.status == 200, let d = r.data,
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let builds = obj["builds"] as? [Any] {
+            print("[remote] index url=\(u) status=200 builds=\(builds.count)")
+            fflush(stdout)
+            return "index-ok:\(builds.count)"
         }
         print("[remote] index unavailable (optional)")
         fflush(stdout)
@@ -215,7 +191,7 @@ final class RemoteProfileUpdater {
         print("[remote] start mode=\(mode) machine=\(machine) build=\(build) kernel_uuid=\(uuid) key=\(String(cString: lara_profile_pubkey_fpr()))")
         fflush(stdout)
 
-        _ = fetchIndex(mode: mode)
+        if mode != "startup" { _ = fetchIndex(mode: mode) }
 
         let paths = cachePaths(machine: machine, build: build)
         var cachedEtag = ""
@@ -226,7 +202,9 @@ final class RemoteProfileUpdater {
         var lastErr = "no-url"
         for (_, url) in urls.enumerated() {
             let etag = cachedEtag
-            let r = fetchWithBackoff(urlString: url, etag: etag, timeout: 8)
+            let r = (mode == "startup")
+                ? fetchOnce(urlString: url, etag: etag, timeout: 6)
+                : fetchWithBackoff(urlString: url, etag: etag, timeout: 8)
             if r.status == 304 {
                 let (cok, cerr) = verifyCached(machine: machine, build: build)
                 print("[remote] ETAG HIT url=\(url) etag=\(cachedEtag) cache_verify=\(cok ? 1 : 0) err=\(cerr)")
@@ -278,9 +256,27 @@ final class RemoteProfileUpdater {
             }
             lastErr = "cache-verify-failed:\(cerr)"
         }
-        print("[remote] FALLBACK offline/bundled/cache reason=\(lastErr)")
+        print("[remote] NO PROFILE available (Worker unreachable/invalid) reason=\(lastErr)")
         fflush(stdout)
-        return (false, "fallback:\(lastErr)")
+        return (false, "no-profile:\(lastErr)")
+    }
+
+    func ensureProfileForStartup() -> Bool {
+        clearCacheIfRequested()
+        let (machine, build, _) = currentIdentity()
+        let (cok, cerr) = verifyCached(machine: machine, build: build)
+        if cok {
+            print("[remote] startup cache valid machine=\(machine) build=\(build)")
+            fflush(stdout)
+            return true
+        }
+        print("[remote] startup no valid cache machine=\(machine) build=\(build) err=\(cerr); fetching Worker")
+        fflush(stdout)
+        let offline = CommandLine.arguments.contains("-profilenetoffline")
+        let r = runUpdate(mode: offline ? "offline" : "startup")
+        print("[remote] startup fetch result=\(r.ok ? 1 : 0) status=\(r.status)")
+        fflush(stdout)
+        return r.ok
     }
 
     func startAsync() {
@@ -303,7 +299,7 @@ final class RemoteProfileUpdater {
 
     func runProbe(offline: Bool, bad: Bool, raw: Bool = false) -> Bool {
         clearCacheIfRequested()
-        let mode = offline ? "offline" : (bad ? "bad" : (raw ? "raw" : "normal"))
+        let mode = offline ? "offline" : "normal"
         let r = runUpdate(mode: mode)
         print("[profilenet] mode=\(mode) result=\(r.ok ? 1 : 0) status=\(r.status)")
         fflush(stdout)
@@ -312,15 +308,11 @@ final class RemoteProfileUpdater {
 
     // MARK: - Local signature/validation selftest
 
-    private func loadFixture(_ name: String) -> Data? {
-        let bundle = Bundle.main
-        if let p = bundle.path(forResource: name, ofType: "json") {
-            return try? Data(contentsOf: URL(fileURLWithPath: p))
+    private func loadCached(machine: String, build: String) -> Data? {
+        let p: String = machine.withCString { m in
+            build.withCString { b in String(cString: lara_profile_cached_path(m, b)) }
         }
-        if let p = bundle.path(forResource: name, ofType: "json", inDirectory: "remote_profiles") {
-            return try? Data(contentsOf: URL(fileURLWithPath: p))
-        }
-        return nil
+        return try? Data(contentsOf: URL(fileURLWithPath: p))
     }
 
     func runSelfTest() -> Bool {
@@ -332,15 +324,14 @@ final class RemoteProfileUpdater {
             fflush(stdout)
             if !ok { pass = false }
         }
-        guard let valid = loadFixture("iphone17,5-24a435.signed") else {
-            report("fixture_loaded", false, "missing iphone17,5-24a435.signed.json")
+        guard let valid = loadCached(machine: machine, build: build) else {
+            report("cache_loaded", false, "no cached signed profile for \(machine)/\(build)")
             return false
         }
-        report("fixture_loaded", true, "bytes=\(valid.count)")
-        let (vok, verr) = verifySigned(valid, machine: "iPhone17,5", build: "24A435")
+        report("cache_loaded", true, "bytes=\(valid.count)")
+        let (vok, verr) = verifySigned(valid, machine: machine, build: build)
         report("valid_accept", vok, "err=\(verr)")
 
-        // 1) tampered signature
         if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any],
            var sig = obj["signature_ed25519"] as? String {
             if let first = sig.first {
@@ -349,41 +340,27 @@ final class RemoteProfileUpdater {
             }
             obj["signature_ed25519"] = sig
             if let bad = try? JSONSerialization.data(withJSONObject: obj) {
-                let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                let (ok, err) = verifySigned(bad, machine: machine, build: build)
                 report("tampered_signature_reject", !ok, "err=\(err)")
             } else { report("tampered_signature_reject", false, "encode-failed") }
         } else { report("tampered_signature_reject", false, "parse-failed") }
 
-        // 2) envelope machine mismatch
         if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any] {
             obj["machine"] = "iPhone99,1"
             if let bad = try? JSONSerialization.data(withJSONObject: obj) {
-                let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                let (ok, err) = verifySigned(bad, machine: machine, build: build)
                 report("tampered_machine_reject", !ok, "err=\(err)")
             } else { report("tampered_machine_reject", false, "encode-failed") }
         }
 
-        // 3) envelope build mismatch
         if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any] {
-            obj["build"] = "24A437"
+            obj["build"] = "FAKE999"
             if let bad = try? JSONSerialization.data(withJSONObject: obj) {
-                let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                let (ok, err) = verifySigned(bad, machine: machine, build: build)
                 report("tampered_build_reject", !ok, "err=\(err)")
             } else { report("tampered_build_reject", false, "encode-failed") }
         }
 
-        // 4) valid signature over a different build payload, envelope claims 24A435
-        if let other = loadFixture("iphone17,5-24a437.signed"),
-           var obj = (try? JSONSerialization.jsonObject(with: other)) as? [String: Any] {
-            obj["machine"] = "iPhone17,5"
-            obj["build"] = "24A435"
-            if let bad = try? JSONSerialization.data(withJSONObject: obj) {
-                let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
-                report("payload_build_mismatch_reject", !ok, "err=\(err)")
-            } else { report("payload_build_mismatch_reject", false, "encode-failed") }
-        }
-
-        // 5) tampered profile payload (sha256/signature must reject)
         if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any],
            var prof = obj["profile"] as? [String: Any],
            var lo = prof["lara_offsets"] as? [String: Any] {
@@ -392,24 +369,42 @@ final class RemoteProfileUpdater {
                 prof["lara_offsets"] = lo
                 obj["profile"] = prof
                 if let bad = try? JSONSerialization.data(withJSONObject: obj) {
-                    let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                    let (ok, err) = verifySigned(bad, machine: machine, build: build)
                     report("tampered_payload_reject", !ok, "err=\(err)")
                 } else { report("tampered_payload_reject", false, "encode-failed") }
             } else { report("tampered_payload_reject", false, "payload-shape") }
         }
 
-        // 5b) envelope kernel_uuid mismatch must reject (signature still valid)
         if var obj = (try? JSONSerialization.jsonObject(with: valid)) as? [String: Any] {
             obj["kernel_uuid"] = "00000000-0000-0000-0000-000000000000"
             if let bad = try? JSONSerialization.data(withJSONObject: obj) {
-                let (ok, err) = verifySigned(bad, machine: "iPhone17,5", build: "24A435")
+                let (ok, err) = verifySigned(bad, machine: machine, build: build)
                 report("kernel_uuid_mismatch_reject", !ok, "err=\(err)")
             } else { report("kernel_uuid_mismatch_reject", false, "encode-failed") }
         }
 
-        // 6) unknown build fail-closed still holds
         let supFake = "iPhone17,5".withCString { m in "FAKE999".withCString { b in lara_profile_supported(m, b) } }
         report("unknown_build_fail_closed", !supFake)
+
+        // Remote validation of iPhone18,2 / 24A446 (wide-VA profile) without applying it locally.
+        let url446 = "\(Self.primaryBase)/profile/iPhone18,2/24A446.json"
+        let r446 = fetchOnce(urlString: url446, etag: nil, timeout: 8)
+        if r446.status == 200, let d446 = r446.data {
+            let (ok446, err446) = verifySigned(d446, machine: "iPhone18,2", build: "24A446")
+            var wide = false
+            if let obj = (try? JSONSerialization.jsonObject(with: d446)) as? [String: Any],
+               let prof = obj["profile"] as? [String: Any],
+               let ex = prof["extra_db_offsets"] as? [String: Any],
+               let sb = ex["static_kernel_base"] as? NSNumber,
+               let te = ex["text_exec_base"] as? NSNumber {
+                let sbv = sb.uint64Value, tev = te.uint64Value
+                wide = sbv >= 0xfffffe0000000000 && sbv < 0xfffffe8000000000 &&
+                       tev > sbv && tev < sbv + 0x10000000
+            }
+            report("iphone18_2_24A446_remote", ok446 && wide, "err=\(err446) wide_va=\(wide ? 1 : 0)")
+        } else {
+            report("iphone18_2_24A446_remote", false, "http=\(r446.status) err=\(r446.error)")
+        }
 
         let (cok, cerr) = verifyCached(machine: machine, build: build)
         print("[profiletest] cached_verify=\(cok ? 1 : 0) err=\(cerr)")
