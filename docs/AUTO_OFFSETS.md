@@ -15,8 +15,9 @@ lara now loads offsets from the generated profile set produced by
   `iPhone17,5` / `24A435`.
 - **Fail-closed**: unknown/incomplete machine+build (e.g. `24A437`, `24C69`, fake build)
   is rejected by `lara_profile_init()`; `offsets_init()` exits before exploit setup.
-  `lara_profile_selftest()` (`-rcdump3`) reports
-  `24A435=1 24A437=0 fakeMachine=0 fakeBuild=0`.
+  `lara_profile_selftest()` (`-rcdump3`) reports selected identity/source and
+  `24A435=1 24A437=0 fakeMachine=0 fakeBuild=0 initFakeBuild=0 initFakeMachine=0`
+  (the two `initFake*` calls exercise `lara_profile_init()` itself and return false).
 - **Applied fields**: all 68 lara offset variables (thread/task/proc/ipc/vm_map/vnode/
   namecache/label), plus carrier offsets in `gCarrierOffsets` used by `libkrw.m` for the
   proc→filedesc→fileproc→fileglob→socket chain, socket queue/tail/flags, PTOV table
@@ -38,7 +39,8 @@ before building; incomplete builds remain fail-closed.
 ## Device verification (24A435)
 
 - `-rcdump3`: `SLIDE_CACHE HIT/VERIFIED`, `SOCKET_CARRIER ACTIVE` using profile carrier
-  offsets, `[offsets] selftest 24A435=1 24A437=0 fakeMachine=0 fakeBuild=0`,
+  offsets, `[offsets] selftest selected=iPhone17,5/24A435 source=bundled-json
+  24A435=1 24A437=0 fakeMachine=0 fakeBuild=0 initFakeBuild=0 initFakeMachine=0`,
   `SOCKET_CARRIER DEINIT PASS queue_restored=1`, result 0.
 - `-rctest -rctarget SpringBoard`: RemoteCall init OK, remote `getpid` match=1,
   remote `mmap` PASS, `VM_OBJECT_NULL` auto-fault, `remote_write64 wr=1` /
