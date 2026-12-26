@@ -68,6 +68,7 @@ Deep dives:
 | [docs/BUILD.md](docs/BUILD.md) | Build/sign/install, CLI modes, device safety checklist |
 | [docs/REMOTECALL.md](docs/REMOTECALL.md) | Cyanide-style synthetic worker RemoteCall, TRO swap/JOP-disable/exception cleanup, target-alive checks, 27.0 vm_map tagged object + VM_OBJECT_NULL auto-fault |
 | [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) | Background/respring hang & black-screen root causes and fix: synchronous KRW/RemoteCall teardown, foreground re-init, one-shot respring overlay, signal cleanup |
+| [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Bundled JSON offsets profiles from ios-offsets-db, 24A435 fallback, carrier offsets, fail-closed unknown builds, sync script |
 
 ### Related work (not in this repo)
 
