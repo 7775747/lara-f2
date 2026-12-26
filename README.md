@@ -3,7 +3,7 @@
   <h1>lara — ANE F2 fork</h1>
   <p><b>lara customization toolbox, ported to our ANE F2 plane-ID kernel R/W exploit.</b><br>
   iPhone 16e (<code>iPhone17,5</code>) · iOS 27.0 RC <code>24A435</code> · libkrw F2 backend · data-only post-exploit SBX/VFS</p>
-  <p><b>Release v1.0.3</b> — signed IPA: <a href="https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.3"><code>lara-f2.ipa</code></a></p>
+  <p><b>Release v1.0.4</b> — signed IPA: <a href="https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.4"><code>lara-f2.ipa</code></a></p>
   <p>
     <a href="#exploitation">Exploitation</a> •
     <a href="#post-exploit-sbxvfs">Post-exploit SBX/VFS</a> •
@@ -105,8 +105,8 @@ builds fail closed, and the app never guesses offsets.
 
 ## Quick start
 
-**Release v1.0.3**: download `lara-f2.ipa` (and `lara-f2.ipa.sha256`) from
-[GitHub Releases](https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.3). The attached
+**Release v1.0.4**: download `lara-f2.ipa` (and `lara-f2.ipa.sha256`) from
+[GitHub Releases](https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.4). The attached
 IPA is a development-signed build for the owner's `iPhone17,5` / `24A435` device
 (`com.example.calk1.lara`, team `3X5K7V8H2L`); re-sign with your own team/bundle id for
 another device, then install with `devicectl`/AltStore/TrollStore. Verify the IPA sha256

@@ -108,6 +108,12 @@ struct lara: App {
                     freopen(autorunLogPath, "a", stderr)
                 }
                 mgr.sceneIsActive = true
+                if CommandLine.arguments.contains("-slideclear") {
+                    let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
+                    try? FileManager.default.removeItem(atPath: docsPath + "/krw_slide_cache.txt")
+                    print("[slide] cache cleared")
+                    fflush(stdout)
+                }
                 _ = RemoteProfileUpdater.shared.ensureProfileForStartup()
                 offsets_init()
                 init_offsets()
