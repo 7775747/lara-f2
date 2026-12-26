@@ -92,7 +92,15 @@ final class laramgr: ObservableObject {
     @Published var showLogs: Bool = false
     
     var sbProc: RemoteCall?
-    var ytProc = RemoteCall(process: "youtube", useMigFilterBypass: false)
+    var ytProc: RemoteCall?
+    private let cleanupQueue = DispatchQueue(label: "com.roooot.lara.cleanup")
+    var lifecycleGeneration: UInt64 = 0
+    var lifecycleTeardownInFlight = false
+    var sceneIsActive = false
+    var wasDsReadyBeforeLifecycle = false
+    var wasRcReadyBeforeLifecycle = false
+    var pendingTeardownReason: String?
+    var pendingTeardownCompletion: (() -> Void)?
     
     static let shared = laramgr()
     static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"
@@ -109,7 +117,10 @@ final class laramgr: ObservableObject {
     }
     
     func run(completion: ((Bool) -> Void)? = nil) {
-        guard !dsrunning else { return }
+        guard !dsrunning, !lifecycleTeardownInFlight else {
+            completion?(false)
+            return
+        }
         dsrunning = true
         dsready = false
         dsfailed = false
@@ -158,6 +169,12 @@ final class laramgr: ObservableObject {
                 }
                 self.dsprogress = 1.0
                 completion?(success)
+                if let reason = self.pendingTeardownReason {
+                    let pendingCompletion = self.pendingTeardownCompletion
+                    self.pendingTeardownReason = nil
+                    self.pendingTeardownCompletion = nil
+                    self.performLifecycleTeardown(reason: reason, completion: pendingCompletion)
+                }
             }
         }
     }
@@ -196,7 +213,148 @@ final class laramgr: ObservableObject {
     }
 
     func respring() {
+        guard !showrespring else { return }
+        logmsg("(respring) starting")
+        // Tear down KRW/RemoteCall before SpringBoard resprings so no socket
+        // carrier, exception port, or parked target thread survives the
+        // respring.  The web overlay is one-shot and auto-clears so a stuck
+        // black WKWebView can never cover the app after returning.
+        teardownForLifecycle(reason: "respring")
         showrespring = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self else { return }
+            if self.showrespring {
+                self.showrespring = false
+                self.logmsg("(respring) overlay cleared")
+            }
+        }
+    }
+
+    // MARK: - App lifecycle teardown / foreground re-init
+
+    func teardownForLifecycle(reason: String, completion: (() -> Void)? = nil) {
+        print("[lifecycle] teardownForLifecycle reason=\(reason) inFlight=\(lifecycleTeardownInFlight) dsrunning=\(dsrunning) dsready=\(dsready) rcready=\(rcready)")
+        fflush(stdout)
+        if lifecycleTeardownInFlight {
+            logmsg("lifecycle teardown already in flight (\(reason))")
+            completion?()
+            return
+        }
+        if dsrunning {
+            pendingTeardownReason = reason
+            pendingTeardownCompletion = completion
+            ds_request_cancel()
+            logmsg("lifecycle teardown deferred until exploit init exits (\(reason))")
+            return
+        }
+        performLifecycleTeardown(reason: reason, completion: completion)
+    }
+
+    private func performLifecycleTeardown(reason: String, completion: (() -> Void)? = nil) {
+        guard !lifecycleTeardownInFlight else {
+            completion?()
+            return
+        }
+        lifecycleTeardownInFlight = true
+        lifecycleGeneration &+= 1
+        let hadDs = dsready || ds_is_ready()
+        let hadRc = rcready || rcrunning || sbProc != nil || ytProc != nil
+        if hadDs { wasDsReadyBeforeLifecycle = true }
+        if hadRc { wasRcReadyBeforeLifecycle = true }
+        let proc = sbProc
+        let yt = ytProc
+        sbProc = nil
+        ytProc = nil
+        rcready = false
+        rcrunning = false
+        rcLastError = nil
+        dsready = false
+        dsrunning = false
+        dsattempted = false
+        dsfailed = false
+        vfsready = false
+        vfsrunning = false
+        sbxready = false
+        sbxrunning = false
+        logmsg("lifecycle teardown (\(reason)): hadDs=\(hadDs) hadRc=\(hadRc)")
+        print("[lifecycle] perform teardown begin reason=\(reason) hadDs=\(hadDs) hadRc=\(hadRc) proc=\(proc != nil) yt=\(yt != nil)")
+        fflush(stdout)
+        let sem = DispatchSemaphore(value: 0)
+        cleanupQueue.async {
+            print("[lifecycle] cleanupQueue: destroy remote call begin")
+            fflush(stdout)
+            proc?.destroy()
+            print("[lifecycle] cleanupQueue: destroy remote call done; yt begin")
+            fflush(stdout)
+            yt?.destroy()
+            print("[lifecycle] cleanupQueue: ds_fini begin")
+            fflush(stdout)
+            ds_fini()
+            print("[lifecycle] cleanupQueue: ds_fini done")
+            fflush(stdout)
+            sem.signal()
+        }
+        let waitResult = sem.wait(timeout: .now() + 3.0)
+        print("[lifecycle] perform teardown wait=\(waitResult == .success ? "done" : "TIMEOUT") reason=\(reason)")
+        fflush(stdout)
+        lifecycleTeardownInFlight = false
+        self.logmsg("lifecycle teardown done (\(reason))")
+        completion?()
+        if self.sceneIsActive {
+            self.maybeReinitAfterLifecycle()
+        }
+    }
+
+    func terminateForLifecycle() {
+        lifecycleGeneration &+= 1
+        ds_request_cancel()
+        let proc = sbProc
+        let yt = ytProc
+        sbProc = nil
+        ytProc = nil
+        rcready = false
+        rcrunning = false
+        dsready = false
+        dsrunning = false
+        // Synchronous last-chance cleanup on terminate: restore carrier/socket
+        // and drop any target exception port before the process exits.
+        proc?.destroy()
+        yt?.destroy()
+        ds_fini()
+        lifecycleTeardownInFlight = false
+    }
+
+    func handleSceneBecameActive() {
+        print("[lifecycle] handleSceneBecameActive dsready=\(dsready) rcready=\(rcready) wasDs=\(wasDsReadyBeforeLifecycle) wasRc=\(wasRcReadyBeforeLifecycle) inFlight=\(lifecycleTeardownInFlight)")
+        fflush(stdout)
+        sceneIsActive = true
+        if showrespring {
+            showrespring = false
+            logmsg("(respring) overlay cleared on foreground")
+        }
+        maybeReinitAfterLifecycle()
+    }
+
+    func handleSceneResignedActive(reason: String) {
+        sceneIsActive = false
+        teardownForLifecycle(reason: reason)
+    }
+
+    func maybeReinitAfterLifecycle() {
+        print("[lifecycle] maybeReinit active=\(sceneIsActive) inFlight=\(lifecycleTeardownInFlight) dsrunning=\(dsrunning) dsready=\(dsready) wasDs=\(wasDsReadyBeforeLifecycle) wasRc=\(wasRcReadyBeforeLifecycle)")
+        fflush(stdout)
+        guard sceneIsActive, !lifecycleTeardownInFlight, !dsrunning, !dsready else { return }
+        guard wasDsReadyBeforeLifecycle else { return }
+        wasDsReadyBeforeLifecycle = false
+        let reinitRc = wasRcReadyBeforeLifecycle
+        wasRcReadyBeforeLifecycle = false
+        logmsg("lifecycle foreground reinit (rc=\(reinitRc))")
+        run { [weak self] success in
+            guard let self else { return }
+            if success && reinitRc {
+                self.rcinit(process: "SpringBoard", migbypass: false)
+            }
+        }
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {
@@ -682,21 +840,31 @@ final class laramgr: ObservableObject {
     
     #if !DISABLE_REMOTECALL
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
-        guard dsready, !rcready else {
+        guard dsready, !rcready, !lifecycleTeardownInFlight, !rcrunning else {
             completion?(false)
             return
         }
         
         rcrunning = true
         rcLastError = nil
+        let generation = lifecycleGeneration
         logmsg("initializing remote call on \(process)...")
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.sbProc = RemoteCall(process: process, useMigFilterBypass: migbypass)
-            
+            let proc = RemoteCall(process: process, useMigFilterBypass: migbypass)
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                let success = self.sbProc != nil
+                if self.lifecycleGeneration != generation || self.lifecycleTeardownInFlight {
+                    self.logmsg("remote call init finished after lifecycle teardown; discarding")
+                    self.rcrunning = false
+                    if let proc {
+                        self.cleanupQueue.async { proc.destroy() }
+                    }
+                    completion?(false)
+                    return
+                }
+                self.sbProc = proc
+                let success = proc != nil
                 if success {
                     self.logmsg("remote call initialized on \(process)")
                     self.rcLastError = nil
@@ -756,14 +924,19 @@ final class laramgr: ObservableObject {
     }
     
     func rcdestroy(completion: (() -> Void)? = nil) {
-        guard rcready else { return }
-        
+        guard rcready || sbProc != nil || ytProc != nil else {
+            completion?()
+            return
+        }
         logmsg("destroying remote call session...")
         rcready = false
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.sbProc?.destroy()
-            
+        let proc = sbProc
+        let yt = ytProc
+        sbProc = nil
+        ytProc = nil
+        cleanupQueue.async { [weak self] in
+            proc?.destroy()
+            yt?.destroy()
             DispatchQueue.main.async {
                 self?.logmsg("remote call session destroyed")
                 completion?()

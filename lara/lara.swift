@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import Darwin
 
 enum taboptions {
     case applying, tweaks, files, logs
@@ -40,7 +41,9 @@ struct lara: App {
             toggleka()
         }
         
-        globallogger.capture()
+        if !CommandLine.arguments.contains("-lifetest") {
+            globallogger.capture()
+        }
     }
     
     var body: some Scene {
@@ -97,13 +100,20 @@ struct lara: App {
             }
             .onAppear {
                 if !isunsupported() {
+                    mgr.sceneIsActive = true
                     init_offsets()
                     offsets_init()
                     iconthememgr.startPendingFixupIfPossible()
                     // beautiful name root
                     // thanks
                     mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
-                    if CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") {
+                    if CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") {
+                        let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
+                        let autorunLogPath = docsPath + "/lara_autorun.log"
+                        if let fp = freopen(autorunLogPath, "w", stdout) {
+                            setvbuf(fp, nil, _IONBF, 0)
+                        }
+                        freopen(autorunLogPath, "a", stderr)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             mgr.run { success in
                                 print(String(format: "[autorun] success=%d dsready=%d kbase=0x%llx kslide=0x%llx proc=0x%llx task=0x%llx",
@@ -114,6 +124,28 @@ struct lara: App {
                                     print("[rcprobe] ds_run failed")
                                     fflush(stdout)
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit(1) }
+                                    return
+                                }
+                                if CommandLine.arguments.contains("-lifetest") {
+                                    print("[lifetest] ds_run success=\(success ? 1 : 0) dsready=\(mgr.dsready)")
+                                    fflush(stdout)
+                                    if success {
+                                        mgr.rcinit(process: "SpringBoard", migbypass: false) { rcok in
+                                            print("[lifetest] rcinit=\(rcok ? 1 : 0)")
+                                            if rcok {
+                                                let pid = mgr.rccall(name: "getpid")
+                                                print("[lifetest] remote getpid=\(pid)")
+                                            }
+                                            fflush(stdout)
+                                            if CommandLine.arguments.contains("-lifetestrespring") {
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                                    print("[lifetest] triggering respring")
+                                                    fflush(stdout)
+                                                    mgr.respring()
+                                                }
+                                            }
+                                        }
+                                    }
                                     return
                                 }
                                 if CommandLine.arguments.contains("-rcdump3") && success {
@@ -264,6 +296,11 @@ struct lara: App {
                 }
             }
             .onChange(of: scenephase, perform: handleScenePhase)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                print("[lifecycle] willTerminate")
+                fflush(stdout)
+                mgr.terminateForLifecycle()
+            }
             .onChange(of: mgr.sbxready) { ready in
                 if ready {
                     iconthememgr.startPendingFixupIfPossible()
@@ -274,35 +311,40 @@ struct lara: App {
     
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
-        case .inactive, .background:
-            handlebg()
-            globallogger.stopcapture()
+        case .inactive:
+            print("[lifecycle] scene inactive")
+            fflush(stdout)
+            if !CommandLine.arguments.contains("-lifetest") { globallogger.stopcapture() }
+            handlebg("inactive")
+
+        case .background:
+            print("[lifecycle] scene background")
+            fflush(stdout)
+            if !CommandLine.arguments.contains("-lifetest") { globallogger.stopcapture() }
+            handlebg("background")
 
         case .active:
-            globallogger.capture()
+            print("[lifecycle] scene active")
+            fflush(stdout)
+            if !CommandLine.arguments.contains("-lifetest") { globallogger.capture() }
             iconthememgr.startPendingFixupIfPossible()
+            mgr.handleSceneBecameActive()
 
         @unknown default:
             break
         }
     }
-
-    private func handlebg() {
-        guard mgr.rcready else { return }
-        let keepSpringBoardRemoteCallAlive = UserDefaults.standard.bool(forKey: "keepSpringBoardRemoteCallAliveIOS16")
-        if isIOS16() && keepSpringBoardRemoteCallAlive {
-            return
-        }
-
-        var bgTask: UIBackgroundTaskIdentifier = .invalid
-
-        bgTask = UIApplication.shared.beginBackgroundTask(withName: "RemoteCallCleanup") {
-            endbgtask(&bgTask)
-        }
-
-        mgr.rcdestroy {
-            self.endbgtask(&bgTask)
-        }
+    
+    private func handlebg(_ reason: String) {
+        print("[lifecycle] handlebg start reason=\(reason) dsrunning=\(mgr.dsrunning) dsready=\(mgr.dsready) rcready=\(mgr.rcready) inFlight=\(mgr.lifecycleTeardownInFlight)")
+        fflush(stdout)
+        mgr.sceneIsActive = false
+        // Perform cleanup synchronously (bounded by the semaphore timeout in
+        // laramgr) so the socket carrier and RemoteCall exception state are
+        // torn down before iOS suspends the process.
+        mgr.teardownForLifecycle(reason: reason)
+        print("[lifecycle] handlebg returned")
+        fflush(stdout)
     }
 
     private func endbgtask(_ task: inout UIBackgroundTaskIdentifier) {

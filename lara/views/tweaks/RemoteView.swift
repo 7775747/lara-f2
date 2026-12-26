@@ -311,7 +311,14 @@ struct RemoteView: View {
             
             Section {
                 Button {
-                    youtube_tweak(mgr.ytProc)
+                    if mgr.ytProc == nil {
+                        mgr.ytProc = RemoteCall(process: "youtube", useMigFilterBypass: false)
+                    }
+                    if let yt = mgr.ytProc {
+                        youtube_tweak(yt)
+                    } else {
+                        mgr.logmsg("(rc) youtube remote call failed")
+                    }
                 } label: {
                     Text("Generic Youtube Tweaks")
                 }

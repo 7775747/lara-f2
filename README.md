@@ -47,7 +47,14 @@ Concretely:
   patch), **File Manager** via the 27.0 namecache, **APFS** chown/mode, **App Decrypt** via
   `vm_map_copy` rewrite, and **OTA/ScreenTime** through `disabled.plist` + VFS without
   RemoteCall.
-* **Guarded**: RemoteCall/kcall, JIT/SpringBoard RemoteCall UI tweaks, RO/SPTM writes,
+* **RemoteCall (SpringBoard)**: implemented over libkrw F2 with Cyanide's synthetic worker
+  thread, kernel-authorized TRO swap, JOP-disable exception replies, target-alive checks,
+  and 27.0 `vm_map` tagged-pointer + `VM_OBJECT_NULL` auto-fault remote read/write — see
+  [docs/REMOTECALL.md](docs/REMOTECALL.md).
+* **Lifecycle**: background/respring tears down the socket carrier and RemoteCall
+  synchronously and re-initializes cleanly on foreground; the respring overlay is one-shot
+  — see [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md).
+* **Guarded**: kcall/launchd stash, JIT/launchd RemoteCall tweaks, RO/SPTM writes,
   `sbx_elevate`, panic/ASLR/crashproc and launchd persistence remain guarded — see
   [Guarded features & why](#guarded-features--why).
 
@@ -59,6 +66,8 @@ Deep dives:
 | [docs/POST_EXPLOIT_SBX_VFS.md](docs/POST_EXPLOIT_SBX_VFS.md) | Full post-exploit writeup: SBX extension table + Option A/B, VFS overwrite, namecache, APFS, App Decrypt, OTA/ScreenTime, guarded features |
 | [docs/LIBKRW_API.md](docs/LIBKRW_API.md) | libkrw API reference, context fields, retry/failure codes, limits, related Terminus port |
 | [docs/BUILD.md](docs/BUILD.md) | Build/sign/install, CLI modes, device safety checklist |
+| [docs/REMOTECALL.md](docs/REMOTECALL.md) | Cyanide-style synthetic worker RemoteCall, TRO swap/JOP-disable/exception cleanup, target-alive checks, 27.0 vm_map tagged object + VM_OBJECT_NULL auto-fault |
+| [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) | Background/respring hang & black-screen root causes and fix: synchronous KRW/RemoteCall teardown, foreground re-init, one-shot respring overlay, signal cleanup |
 
 ### Related work (not in this repo)
 
@@ -671,7 +680,7 @@ roundtrip on your device after running the SBX escape.
 | SBX escape Option B | **ENABLED + TESTED** | `sbx_escape=0`, open `/var/mobile/.rooootwashere` fd=11, `escaped!`, panics 26==26 |
 | 3-app bypass / hidden icons / VarClean / Font / Card / Custom / MobileGestalt / SpringBoard file features | **ENABLED, user-confirmed** | via VFS/APFS/SBX paths |
 | OTA / ScreenTime (VFS/plist, no RemoteCall) | **ENABLED, user-confirmed** | plist writer via `vfs_overwritefile`; run_62 smoke logged read EPERM (`errno=1`) before SBX; re-test after SBX |
-| RemoteCall/kcall, JIT, SpringBoard RemoteCall UI tweaks | **GUARDED** | see below |
+| kcall, JIT, launchd RemoteCall UI tweaks | **GUARDED** | SpringBoard RemoteCall itself works via synthetic worker thread — see [docs/REMOTECALL.md](docs/REMOTECALL.md) and [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) |
 | RO/SPTM `ucred`/`proc_ro`/`thread_ro` writes, `sbx_elevate` | **GUARDED** | see below |
 | Panic/ASLR/crashproc, launchd stash, persistence | **GUARDED / NONE** | see below |
 
@@ -681,7 +690,7 @@ roundtrip on your device after running the SBX escape.
 
 | Feature | Guard | Why |
 |---|---|---|
-| **RemoteCall / kcall** | `ds_supports_kcall()` = false; stash-to-launchd disabled; `thread_ro` writes removed from RemoteCall cleanup | `thread_ro` is in the RO zone `[0xffffffe090000000, 0xffffffe0de000000)`; the kernel updates it only via RO-safe helpers. **Panic 42**: direct kwrite to `tro+0x30` faulted at static `0x8c1d3d8`, FAR `0xffffffe0dde9a350`, ESR `0x9600004f` ("write permission fault L3"), GZAlloc zone `threads_ro`. Saved PC/LR/SP are also PAC-signed; data-only KRW cannot sign them. |
+| **kcall / launchd stash / RO `thread_ro` writes** | `ds_supports_kcall()` = false; stash-to-launchd disabled; no direct `thread_ro` writes | `thread_ro` is in the RO zone `[0xffffffe090000000, 0xffffffe0de000000)`; the kernel updates it only via RO-safe helpers. **Panic 42**: direct kwrite to `tro+0x30` faulted at static `0x8c1d3d8`, FAR `0xffffffe0dde9a350`, ESR `0x9600004f` ("write permission fault L3"), GZAlloc zone `threads_ro`. SpringBoard RemoteCall uses the kernel-authorized TRO swap and JOP-disable NO_PTRAUTH exception-reply path instead — see [docs/REMOTECALL.md](docs/REMOTECALL.md). |
 | **JIT / SpringBoard RemoteCall UI tweaks** | depend on RemoteCall (`ptrace`/ObjC) | Need a live task/thread hijack — the same thread-state/RO/PAC problem. |
 | **RO/SPTM writes (`ucred`, `proc_ro`, `thread_ro`)** | never attempted; `krw_va_to_pa` disabled; `sbx_elevate()` returns -1 | Those zones are read-only; an ANE store faults and panics. `sbx_elevate` also assumed `proc+0x10` was `ucred`; on 27.0 `proc+0x10` is the parent pointer (`ucred` is `proc+0x18 → proc_ro → +0x30`). |
 | **Panic button** | `laramgr.panic()` logs "disabled in data-only libkrw port (RO write not supported)" | Would write `kernel_base` (kernel text/RO) → guaranteed fault. |
