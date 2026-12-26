@@ -19,16 +19,6 @@ func devicemachine() -> String {
     }
 }
 
-func hasmie() -> Bool {
-    let machine = devicemachine()
-    
-    if machine.contains("iPhone18,") {
-        return true
-    }
-    
-    return false
-}
-
 func isunsupported() -> Bool {
     let v = ProcessInfo.processInfo.operatingSystemVersion
     
@@ -49,10 +39,6 @@ func isunsupported() -> Bool {
     if v.majorVersion == 26 {
         if v.minorVersion > 0 { return true }
         if v.minorVersion == 0 && v.patchVersion > 1 { return true }
-    }
-    
-    if hasmie() {
-        return true
     }
     
     if isdebugged() {
