@@ -125,8 +125,12 @@ struct lara: App {
                 _ = RemoteProfileUpdater.shared.ensureProfileForStartup()
                 offsets_init()
                 init_offsets()
-                if !CommandLine.arguments.contains("-profiletest") && !CommandLine.arguments.contains("-profilenet") {
-                    RemoteProfileUpdater.shared.startAsync()
+                if isAutorun && CommandLine.arguments.contains("-profileindex") {
+                    _ = RemoteProfileUpdater.shared.runIndexDiagnostic()
+                    if CommandLine.arguments.contains("-profileindexonly") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+                        return
+                    }
                 }
                 iconthememgr.startPendingFixupIfPossible()
                 // beautiful name root
