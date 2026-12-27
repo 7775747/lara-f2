@@ -132,6 +132,22 @@ void cy_set_var_rw(int ready)
     gCYVarRW = ready != 0;
 }
 
+// Wait for any in-flight ported RemoteCall (NSBar/StatBar timers etc.) and
+// detach the external process pointer before the session is destroyed.
+// Without this, background teardown could race an in-flight call and leave
+// SpringBoard/lara wedged.
+void cy_clear_external_proc(void)
+{
+    pthread_mutex_lock(&gCYCallLock);
+    pthread_mutex_lock(&gCYProcLock);
+    gCYProc = nil;
+    gCYProcOwned = false;
+    cy_cache_clear();
+    gCYLastCallOK = false;
+    pthread_mutex_unlock(&gCYProcLock);
+    pthread_mutex_unlock(&gCYCallLock);
+}
+
 static void cy_note_error(RemoteCall *proc, NSString *before)
 {
     NSString *after = proc.lastError;

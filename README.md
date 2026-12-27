@@ -281,45 +281,42 @@ Third-party components retain their licenses under
 
 ---
 
-## Known issues & limitations (v1.0.21)
+## Known issues & limitations (v1.0.29)
 
-- **App black screen / frozen after respring, close, or reopen (issues #45, #43, #55).**
-  A successful exploit leaves kernel state that can wedge the app/SpringBoard on later
-  launches; v1.0.21 adds a lifecycle mitigation (transient `inactive` no longer tears down
-  kernel state; background teardown gets an iOS background-task assertion), but this is
-  **not fully verified** and the black screen is still a known issue. Workaround: reboot the
-  device (or reinstall/relaunch after reboot) before starting a new session. Do not leave the
-  app via the app switcher during an active exploit/RemoteCall session if you need it to
-  survive.
-- **Slide pin failures on some devices/builds (issue #35, #56).** v1.0.22 requires each
-  leaked vote to match the full low-VA address `candidate_va + slide` (rejecting random
-  user/data qwords that aligned all candidates at a false slide) and lets a dominant
-  partial-mask slide be accepted at timeout with kernel Mach-O calibration verification.
-  This addresses the iPhone13,4/24A5390f false-slide calibration failure (#56), pending
-  reporter retest; profile slide-pin candidates for that beta kext are still being
-  validated by CI. Other slide-pin failures (e.g. iPhone15,4/24A446 #35) remain open;
-  report logs with the exact machine/build/profile sha.
-- **M2/M4 iPad kernel panics (issues #52, #54).** v1.0.25 detects whether a wide-VA
-  kernel actually carries top-byte pointer tags from observed plain pointers and strips
-  PAC/sign bits to canonical pointers when it does not. This targets the M2/M4 iPad
-  (iPad14,3/iPad16,3 24A446) panic where a PAC-signed `task->map` pointer kept a
-  signature nibble as a tag and faulted in `ANE_ProgramPrepare`. Not yet retested on
-  iPad hardware; native per-subtype carrier templates are still not shipped, and lara
-  still retargets its h17 templates for subtype 5/7.
-- **iPhone 12 / A14 RemoteCall (issue #51).** v1.0.21 replaces the hardcoded thread
-  `CpuDatap` offset with the signed-profile value and broadens target-thread selection;
-  retest is required. Wide-VA RemoteCall/JIT tag-check panics (#34, #57) are still under
-  investigation.
-- **h13/subtype 4 status.** iPhone13,2/24A446 is confirmed working on v1.0.20 (clone compile
-  + load + full Initialize). Other A14 devices/builds (#47, #56) need retest/profile checks.
+- **App black screen / frozen after respring, close, or reopen (issues #45, #43, #55, #80, #94).**
+  v1.0.29 restores the original target thread's JOP flag and exception action immediately
+  after the synthetic RemoteCall worker takes over (instead of leaving SpringBoard's main
+  thread modified for the whole session), and quiesces/detaches ported Cyanide RemoteCall
+  users (NSBar/StatBar/NiceBar) before lifecycle teardown. This targets the NSBar/main-thread
+  freeze and phantom-app symptom; retest on affected devices is still required. Workaround
+  if a session still wedges: reboot before starting a new session.
+- **Slide pin / ANE carrier failures (issues #35, #56, #60, #66, #75, #76, #87, #91).**
+  v1.0.29 ships native per-subtype F2 carrier templates for subtype 5 (h14), 6 (h15, fixed
+  symbol grouping), 7 (h16), 9 (h17) and 10/11 (h18) with per-family fallback and always-on
+  clone diagnostics. Slide-pin timeout now proposes low-hit partial-mask candidates and
+  relies on kernel Mach-O calibration to verify/fail closed; wide-VA stack-frame chain
+  detection normalizes PAC/tag pointers. Subtype 1 (A12X/H11) and 3 (A12/H12) have no native
+  compiler template here and use fallback attempts; hardware retest is required. M2/M4 iPad
+  panics (#52/#54) now use native h14/h16 templates plus the wide-VA tag-mode fix, still
+  pending iPad retest.
+- **RemoteCall init on A14/A15/M2 (issues #51, #67, #74, #92).** v1.0.29 removes the invalid
+  iOS 27 `0x1f0` state read and the kstack requirement (iOS 27 only populates
+  `machine.kstackptr` for the on-CPU thread), selecting the active thread or the first
+  task-owned thread instead. 24A435 `-lifetest` passed (exploit, calibration, RemoteCall
+  init/getpid, teardown); A14/A15/M2 retests pending.
+- **iPhone Duo / iPhone19,4 (issue #38).** The attached #38 log is from a Terminus-demo
+  build (`[terminus]` backend + Duo exact-build error string), not lara-f2. lara now has a
+  native h18 template for subtype 10/11 and the RemoteCall selection fix; retest with a
+  lara-f2 build/log.
+- **h13/subtype 4 status.** iPhone13,2/24A446 is confirmed working on v1.0.20+. Native h13
+  templates remain selected for subtype 4 with fallback; 24A5355q/other A14 builds need
+  retest with the new clone diagnostics.
 - **Missing profiles / unsupported builds.** Profiles are signed per exact machine + build;
   unsupported combinations fail closed with no profile. Coverage requests are handled by CI.
-- **Liquid Glass persistence (issue #63).** v1.0.25 fixes Reset Tweaks writing the
-  restored GlobalPreferences plist, stores unwrapped Boolean values, and kills cfprefsd
-  after applying/resetting so its stale cache cannot overwrite the plist on reboot.
-  Not yet retested on the reporter's iPhone13,1/24A446.
-- **Tweaks/UI issues** (dirtyZero submenus, font/JIT panics, Duo RemoteCall) are separate
-  from the core exploit and may still be broken.
+- **Liquid Glass persistence (issue #63).** v1.0.25 fix retained; retest pending on
+  reporter's iPhone13,1/24A446.
+- **Tweaks/UI issues** (dirtyZero submenus, font/JIT panics) are separate from the core
+  exploit and may still be broken.
 
 ---
 

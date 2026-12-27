@@ -195,6 +195,26 @@ struct lara: App {
                                                 print("[lifetest] remote getpid=\(pid)")
                                             }
                                             fflush(stdout)
+                                            if CommandLine.arguments.contains("-lifetestnsbar"), let proc = mgr.sbProc {
+                                                DispatchQueue.global(qos: .userInitiated).async {
+                                                    let p = Unmanaged.passUnretained(proc).toOpaque()
+                                                    let a = cy_nsbar_apply(p, 0)
+                                                    print("[lifetest] nsbar apply=\(a ? 1 : 0)")
+                                                    fflush(stdout)
+                                                    sleep(2)
+                                                    let b = cy_nsbar_apply(p, 0)
+                                                    print("[lifetest] nsbar update=\(b ? 1 : 0)")
+                                                    fflush(stdout)
+                                                    let c = cy_nsbar_stop(p)
+                                                    print("[lifetest] nsbar stop=\(c ? 1 : 0)")
+                                                    fflush(stdout)
+                                                    DispatchQueue.main.async {
+                                                        mgr.teardownForLifecycle(reason: "lifetest-nsbar-done", reinitAfter: false, waitSeconds: 10)
+                                                        exit(0)
+                                                    }
+                                                }
+                                                return
+                                            }
                                             if CommandLine.arguments.contains("-lifetestrespring") {
                                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                                     print("[lifetest] triggering respring")

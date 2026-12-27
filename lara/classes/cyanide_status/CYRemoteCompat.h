@@ -49,6 +49,7 @@ extern "C" {
 
 // ---- session / lifecycle ------------------------------------------------
 void cy_set_external_proc(RemoteCall *proc);
+void cy_clear_external_proc(void);
 void cy_set_var_rw(int ready);
 bool cy_prepare_var_rw(void);
 void log_user(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

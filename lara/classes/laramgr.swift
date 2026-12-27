@@ -359,6 +359,7 @@ final class laramgr: ObservableObject {
         cleanupQueue.async {
             print("[lifecycle] cleanupQueue: destroy remote call begin")
             fflush(stdout)
+            cy_clear_external_proc()
             proc?.destroy()
             print("[lifecycle] cleanupQueue: destroy remote call done; yt begin")
             fflush(stdout)
@@ -412,6 +413,7 @@ final class laramgr: ObservableObject {
         dsrunning = false
         // Synchronous last-chance cleanup on terminate: restore carrier/socket
         // and drop any target exception port before the process exits.
+        cy_clear_external_proc()
         proc?.destroy()
         yt?.destroy()
         ds_fini()
@@ -952,7 +954,10 @@ final class laramgr: ObservableObject {
                     self.logmsg("remote call init finished after lifecycle teardown; discarding")
                     self.rcrunning = false
                     if let proc {
-                        self.cleanupQueue.async { proc.destroy() }
+                        self.cleanupQueue.async {
+                            cy_clear_external_proc()
+                            proc.destroy()
+                        }
                     }
                     completion?(false)
                     return
@@ -1029,6 +1034,7 @@ final class laramgr: ObservableObject {
         sbProc = nil
         ytProc = nil
         cleanupQueue.async { [weak self] in
+            cy_clear_external_proc()
             proc?.destroy()
             yt?.destroy()
             DispatchQueue.main.async {
