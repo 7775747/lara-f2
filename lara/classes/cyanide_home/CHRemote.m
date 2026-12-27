@@ -61,13 +61,13 @@ bool remote_call_uses_vphone_bridge(void) {
     return false;
 }
 
-bool remote_read(uint64_t src, void *dst, uint64_t size) {
+bool ch_remote_read(uint64_t src, void *dst, uint64_t size) {
     RemoteCall *p = gCHRemoteProc;
     if (!p || !dst) return false;
     return [p remoteRead:src to:dst size:size];
 }
 
-uint64_t remote_read64(uint64_t src) {
+uint64_t ch_remote_read64(uint64_t src) {
     RemoteCall *p = gCHRemoteProc;
     if (!p) return 0;
     uint64_t v = 0;
@@ -75,19 +75,19 @@ uint64_t remote_read64(uint64_t src) {
     return v;
 }
 
-bool remote_write(uint64_t dst, const void *src, uint64_t size) {
+bool ch_remote_write(uint64_t dst, const void *src, uint64_t size) {
     RemoteCall *p = gCHRemoteProc;
     if (!p || !src) return false;
     return [p remote_write:dst from:src size:size];
 }
 
-bool remote_write64(uint64_t dst, uint64_t value) {
+bool ch_remote_write64(uint64_t dst, uint64_t value) {
     RemoteCall *p = gCHRemoteProc;
     if (!p) return false;
     return [p remote_write64:dst value:value];
 }
 
-bool remote_writeStr(uint64_t dst, const char *str) {
+bool ch_remote_writeStr(uint64_t dst, const char *str) {
     RemoteCall *p = gCHRemoteProc;
     if (!p || !str) return false;
     return [p remote_write:dst string:str];
@@ -442,7 +442,7 @@ uint64_t r_alloc_str(const char *s)
     if (!s) return 0;
     uint64_t len = strlen(s) + 1;
     uint64_t buf = r_call_stable(R_TIMEOUT, "malloc", len, 0, 0, 0, 0, 0, 0, 0);
-    if (buf) remote_writeStr(buf, s);
+    if (buf) ch_remote_writeStr(buf, s);
     return buf;
 }
 
@@ -590,7 +590,7 @@ static bool r_write_remote_arg(uint64_t remoteBuf, const void *arg, size_t argSi
         memcpy(localBuf, arg, copySize);
     }
 
-    bool ok = remote_write(remoteBuf, localBuf, remoteSize);
+    bool ok = ch_remote_write(remoteBuf, localBuf, remoteSize);
     if (localBuf != stackBuf) free(localBuf);
     return ok;
 }
@@ -809,10 +809,10 @@ static RCachedResult r_msg_main_cached(uint64_t obj, uint64_t sel,
             for (uint64_t i = 0; i < e->numUserArgs; i++) {
                 if (args[i] && sizes[i]) memcpy(local + i * R_INV_ARG_SLOT, args[i], sizes[i]);
             }
-            if (!remote_write(gInvScratch, local, (size_t)(e->numUserArgs * R_INV_ARG_SLOT))) break;
+            if (!ch_remote_write(gInvScratch, local, (size_t)(e->numUserArgs * R_INV_ARG_SLOT))) break;
         }
         uint64_t retSlot = gInvScratch + 4 * R_INV_ARG_SLOT;
-        if (e->retLen && !remote_write64(retSlot, 0)) break;
+        if (e->retLen && !ch_remote_write64(retSlot, 0)) break;
 
         // The invocation is reused: a target or argument that failed to set
         // would leave the previous call's in place, and invoking would hit
@@ -845,7 +845,7 @@ static RCachedResult r_msg_main_cached(uint64_t obj, uint64_t sel,
             // (or the zeroed slot) says nothing about this call.
             r_msg(e->inv, r_sel("getReturnValue:"), retSlot, 0, 0, 0);
             if (!t_r_last_ok) break;
-            ret = remote_read64(retSlot);
+            ret = ch_remote_read64(retSlot);
             // The invocation already holds it (retainArguments); this keeps it
             // alive past the next call on the same invocation, as the slow
             // path's leaked invocations did.
@@ -954,11 +954,11 @@ uint64_t r_msg_main_raw(uint64_t obj, uint64_t sel,
         uint64_t retBufLen = (retLen > 8) ? retLen : 8;
         uint64_t retBuf = r_call_stable(R_TIMEOUT, "malloc",
                                         retBufLen, 0, 0, 0, 0, 0, 0, 0);
-        retOK = retOK && retBuf && remote_write64(retBuf, 0);
+        retOK = retOK && retBuf && ch_remote_write64(retBuf, 0);
         if (retOK) {
             r_msg2(inv, "getReturnValue:", retBuf, 0, 0, 0);
             retOK = t_r_last_ok;
-            if (retOK) ret = remote_read64(retBuf);
+            if (retOK) ret = ch_remote_read64(retBuf);
         }
         if (retBuf) r_free(retBuf);
     }
@@ -1196,7 +1196,7 @@ bool r_msg2_main_struct_ret(uint64_t obj, const char *selName,
                                         1, retLen, 0, 0, 0, 0, 0, 0);
         if (!t_r_last_ok || !retBuf) goto out;
         r_msg2(inv, "getReturnValue:", retBuf, 0, 0, 0);
-        if (t_r_last_ok) ok = remote_read(retBuf, outBuf, outSize);
+        if (t_r_last_ok) ok = ch_remote_read(retBuf, outBuf, outSize);
         r_free(retBuf);
     }
 
@@ -1346,7 +1346,7 @@ uint64_t r_ivar_value(uint64_t obj, const char *ivarName)
     if (!ivar) return 0;
     uint64_t offset = r_call_stable(R_TIMEOUT, "ivar_getOffset",
                                     ivar, 0, 0, 0, 0, 0, 0, 0);
-    return remote_read64(obj + offset);
+    return ch_remote_read64(obj + offset);
 }
 
 uint64_t r_msg2_main_retained(uint64_t obj, const char *selName)
@@ -1413,7 +1413,7 @@ uint64_t r_invocation_retained(uint64_t sample, const char *selName,
     // NSInvocation copies the argument bytes, so the buffer is freed here.
     uint64_t mem = ok ? r_call_stable(R_TIMEOUT, "calloc", 1, argSize < 8 ? 8 : argSize,
                                       0, 0, 0, 0, 0, 0) : 0;
-    ok = ok && mem && remote_write(mem, arg, argSize);
+    ok = ok && mem && ch_remote_write(mem, arg, argSize);
     if (ok) {
         r_msg(inv, r_sel("setArgument:atIndex:"), mem, 2, 0, 0);
         ok = r_last_call_ok();   // a lost reply here could leave the argument unset
@@ -1450,7 +1450,7 @@ bool r_read_nsstring(uint64_t str, char *out, size_t outLen)
     bool copied = false;
     if (r_responds(str, "getCString:maxLength:encoding:")) {
         uint64_t ok = r_msg2(str, "getCString:maxLength:encoding:", buf, outLen, 4, 0);
-        if ((ok & 0xff) && remote_read(buf, out, outLen - 1)) {
+        if ((ok & 0xff) && ch_remote_read(buf, out, outLen - 1)) {
             out[outLen - 1] = '\0';
             copied = out[0] != '\0';
         }

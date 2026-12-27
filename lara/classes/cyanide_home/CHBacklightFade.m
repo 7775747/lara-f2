@@ -63,7 +63,7 @@ bool ch_zero_backlight_fade(void)
             union { double d; uint64_t u; } zero = { .d = 0.0 };
             uint64_t target = settings + ivarOffset;
             ch_journal_write(target, &zero.u, sizeof(zero.u), settings, ch_object_class(settings));
-            if (remote_write(target, &zero.u, sizeof(zero.u))) {
+            if (ch_remote_write(target, &zero.u, sizeof(zero.u))) {
                 ch_logf("[DST:BLF]   settings=0x%llx -> 0\n", settings);
                 poked++;
             }

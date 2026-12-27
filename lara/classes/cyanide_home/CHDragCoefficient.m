@@ -124,23 +124,23 @@ bool ch_drag_coefficient_apply(double coefficient)
     bool ok = true;
     if (d.gated) {
         uint32_t rv = 0;
-        ok = remote_read(d.revVar, &rv, 4);
+        ok = ch_remote_read(d.revVar, &rv, 4);
         if (ok && (int)rv < 1) {
             uint32_t one = 1;
             ch_journal_write(d.revVar, &one, 4, 0, 0);
-            ok = remote_write(d.revVar, &one, 4) && remote_read(d.revVar, &rv, 4) && rv == 1;
+            ok = ch_remote_write(d.revVar, &one, 4) && ch_remote_read(d.revVar, &rv, 4) && rv == 1;
         }
 
         union { double dv; uint64_t u; } b = { .dv = coefficient };
         uint32_t sentinel = 0x7fffffff;
 
         if (ok) ch_journal_write(d.g + d.revOff, &sentinel, 4, 0, 0);
-        ok = ok && remote_write(d.g + d.revOff, &sentinel, 4);
+        ok = ok && ch_remote_write(d.g + d.revOff, &sentinel, 4);
         if (ok) ch_journal_write(d.g + d.valOff, &b.u, 8, 0, 0);
-        ok = ok && remote_write(d.g + d.valOff, &b.u, 8);
+        ok = ok && ch_remote_write(d.g + d.valOff, &b.u, 8);
 
         double chk = 0; uint32_t sr = 0;
-        ok = ok && remote_read(d.g + d.valOff, &chk, 8) && remote_read(d.g + d.revOff, &sr, 4);
+        ok = ok && ch_remote_read(d.g + d.valOff, &chk, 8) && ch_remote_read(d.g + d.revOff, &sr, 4);
         ok = ok && chk == coefficient && sr == sentinel;
         ch_logf("[DRAG] gated g=0x%llx revVar=%u value=%.4f slotRev=0x%x%s\n",
                (unsigned long long)d.g, rv, chk, sr, ok ? "" : " (NOT verified)");
@@ -148,14 +148,14 @@ bool ch_drag_coefficient_apply(double coefficient)
         float f = (float)coefficient;
         float chk = 0;
         ch_journal_write(d.g + d.valOff, &f, 4, 0, 0);
-        ok = remote_write(d.g + d.valOff, &f, 4) && remote_read(d.g + d.valOff, &chk, 4) && chk == f;
+        ok = ch_remote_write(d.g + d.valOff, &f, 4) && ch_remote_read(d.g + d.valOff, &chk, 4) && chk == f;
         ch_logf("[DRAG] f32 g=0x%llx+0x%x value=%.4f%s\n",
                (unsigned long long)d.g, d.valOff, (double)chk, ok ? "" : " (NOT verified)");
     } else {
         union { double dv; uint64_t u; } b = { .dv = coefficient };
         double chk = 0;
         ch_journal_write(d.g + d.valOff, &b.u, 8, 0, 0);
-        ok = remote_write(d.g + d.valOff, &b.u, 8) && remote_read(d.g + d.valOff, &chk, 8) && chk == coefficient;
+        ok = ch_remote_write(d.g + d.valOff, &b.u, 8) && ch_remote_read(d.g + d.valOff, &chk, 8) && chk == coefficient;
         ch_logf("[DRAG] f64 g=0x%llx+0x%x value=%.4f%s\n",
                (unsigned long long)d.g, d.valOff, chk, ok ? "" : " (NOT verified)");
     }

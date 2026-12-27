@@ -40,7 +40,7 @@ bool ch_zero_wake_animation(void)
     ok &= ch_poke_double_ivar(outer, outerCls, "_speedMultiplierForLiftToWake", 1000.0);
 
     uint64_t target = ch_resolve_ivar_target(outer, outerCls, "_contentWakeSettings");
-    uint64_t content = target ? remote_read64(target) : 0;
+    uint64_t content = target ? ch_remote_read64(target) : 0;
     if (!r_is_objc_ptr(content)) {
         ch_logf("[DST:WAKE] _contentWakeSettings nil\n");
         return ok;

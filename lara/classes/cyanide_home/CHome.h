@@ -128,12 +128,6 @@ bool ch_floatingdock_has_state(void);
 bool ch_floatingdock_stop(void);
 void ch_floatingdock_forget(void);
 
-// Locked App Previews
-bool ch_lockedpreviews_apply(void);
-bool ch_lockedpreviews_stop(void);
-void ch_lockedpreviews_forget(void);
-bool ch_lockedpreviews_relock_pending(void);
-uint64_t ch_lockedpreviews_find_bbserver(void);
 
 // CarPlay without Siri
 bool ch_carplay_connected(void);

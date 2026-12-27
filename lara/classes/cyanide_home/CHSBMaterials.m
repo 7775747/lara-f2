@@ -240,7 +240,7 @@ static uint64_t ch_sbmat_write_folder(NSDictionary<NSString *, NSData *> *files)
         uint64_t buf = r_dlsym_call(R_TIMEOUT, "malloc", data.length, 0, 0, 0, 0, 0, 0, 0);
         uint64_t name = r_cfstr(file.UTF8String);
         uint64_t path = name ? r_msg2(dir, "stringByAppendingPathComponent:", name, 0, 0, 0) : 0;
-        uint64_t nsdata = (buf && remote_write(buf, data.bytes, data.length))
+        uint64_t nsdata = (buf && ch_remote_write(buf, data.bytes, data.length))
             ? r_msg2(r_class("NSData"), "dataWithBytes:length:", buf, data.length, 0, 0) : 0;
         BOOL wrote = r_is_objc_ptr(nsdata) && r_is_objc_ptr(path) && r_msg2(nsdata, "writeToFile:atomically:", path, 1, 0, 0);
         if (buf) r_free(buf);
@@ -506,7 +506,7 @@ bool ch_sbmat_apply(NSDictionary<NSString *, NSDictionary *> *config, NSString *
     }
 
     uint64_t slot = ch_sbmat_cache_slot(@"dockDark");
-    uint64_t cache = slot ? remote_read64(slot) : 0;
+    uint64_t cache = slot ? ch_remote_read64(slot) : 0;
     if (!r_is_objc_ptr(cache) || !r_msg2(cache, "isKindOfClass:", r_class("NSDictionary"), 0, 0, 0)) {
         ch_logf("[SBMAT] recipe cache: %s\n", slot ? "not a dictionary in SpringBoard" : "not found");
         *why = @"CoreMaterial's recipe cache wasn't found. Check the log.";

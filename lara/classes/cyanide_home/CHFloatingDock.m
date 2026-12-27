@@ -811,7 +811,7 @@ static bool floatingdock_recover_session(void)
     if (previous) {
         uint64_t cls = r_class("SBFloatingDockController");
         uint64_t isa = 0;
-        bool alive = r_is_objc_ptr(previous) && remote_read(previous, &isa, sizeof(isa)) &&
+        bool alive = r_is_objc_ptr(previous) && ch_remote_read(previous, &isa, sizeof(isa)) &&
                      (isa == cls || (isa & 0x0000000ffffffff8ULL) == cls || (isa & 0x007ffffffffffff8ULL) == cls);
         if (!alive) previous = 0;
     }

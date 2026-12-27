@@ -19,21 +19,9 @@
 #import "location_services.h"
 #import "fastlockx_lite.h"
 #import "stagestrip.h"
-#import "floatingdock.h"
-#import "appswitchergrid.h"
 #import "locked_previews.h"
 #import "silent_automations.h"
-#import "switcher_autoclose.h"
-#import "carplay_siri.h"
-#import "gravitylite.h"
-#import "axonlite.h"
 #import "killallapps.h"
-#import "app_switcher.h"
-#import "sb_materials.h"
-#import "sbcustomizer.h"
-#import "CYSpringBoardTweaks.h"
-#import "CYSpringBoardDrag.h"
-#import "CYSpringBoardLayout.h"
 #import "snowboardlite.h"
 #import "SBLArchiveExtractor.h"
 #import "themer.h"
@@ -410,55 +398,12 @@ CY_EXPORT bool cy_stagestrip_stop(void *proc)
 CY_EXPORT bool cy_stagestrip_running(void) { return stagestrip_control_loop_running(); }
 CY_EXPORT void cy_stagestrip_forget(void) { stagestrip_forget_remote_state(); }
 
-CY_EXPORT bool cy_floatingdock_apply(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = floatingdock_apply_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_floatingdock_stop(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = floatingdock_stop_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_floatingdock_relayout(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = floatingdock_relayout_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_floatingdock_has_state(void) { return floatingdock_has_state(); }
-CY_EXPORT void cy_floatingdock_forget(void) { floatingdock_forget_remote_state(); }
 
-CY_EXPORT bool cy_appswitchergrid_apply(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = appswitchergrid_apply_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_appswitchergrid_stop(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = appswitchergrid_stop_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT void cy_appswitchergrid_forget(void) { appswitchergrid_forget_remote_state(); }
 
 CY_EXPORT bool cy_lockedpreviews_apply(void *proc)
 {
@@ -499,126 +444,18 @@ CY_EXPORT long cy_silentautomations_status(void *proc)
     return r;
 }
 
-CY_EXPORT bool cy_autoclose_apply(void *proc, const char *bundleCSV)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    NSMutableArray<NSString *> *ids = [NSMutableArray array];
-    if (bundleCSV && bundleCSV[0]) {
-        NSString *s = @(bundleCSV);
-        for (NSString *part in [s componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) {
-            if (part.length) [ids addObject:part];
-        }
-    }
-    bool ok = autoclose_apply_in_session(ids);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_autoclose_stop(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = autoclose_stop_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT void cy_autoclose_forget(void) { autoclose_forget_remote_state(); }
 
-CY_EXPORT bool cy_carplaysiri_connected(void) { return carplaysiri_connected(); }
-CY_EXPORT int cy_carplaysiri_apply(void) { return (int)carplaysiri_apply(); }
 
-CY_EXPORT bool cy_gravitylite_apply(void *proc, const char *json)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    GravityLiteConfig c;
-    memset(&c, 0, sizeof(c));
-    c.magnitude = 1.0;
-    c.bounce = 0.2;
-    c.friction = 0.1;
-    c.resistance = 0.1;
-    c.angularResistance = 0.1;
-    c.explosionForce = 1.0;
-    if (json && json[0]) {
-        NSData *data = [NSData dataWithBytes:json length:strlen(json)];
-        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if ([obj isKindOfClass:NSDictionary.class]) {
-            NSDictionary *d = obj;
-            c.includeDock = [d[@"includeDock"] boolValue];
-            c.allowsRotation = [d[@"allowsRotation"] boolValue];
-            if (d[@"magnitude"]) c.magnitude = [d[@"magnitude"] doubleValue];
-            if (d[@"bounce"]) c.bounce = [d[@"bounce"] doubleValue];
-            if (d[@"friction"]) c.friction = [d[@"friction"] doubleValue];
-            if (d[@"resistance"]) c.resistance = [d[@"resistance"] doubleValue];
-            if (d[@"angularResistance"]) c.angularResistance = [d[@"angularResistance"] doubleValue];
-            if (d[@"explosionForce"]) c.explosionForce = [d[@"explosionForce"] doubleValue];
-        }
-    }
-    bool ok = gravitylite_apply_in_session(c);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_gravitylite_stop(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = gravitylite_stop_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_gravitylite_explosion(void *proc, double force)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = gravitylite_explosion_in_session(force);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT void cy_gravitylite_forget(void) { gravitylite_forget_remote_state(); }
 
-CY_EXPORT bool cy_axonlite_apply(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = axonlite_apply_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_axonlite_stop(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = axonlite_stop_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_axonlite_stop_fast(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = axonlite_stop_in_session_fast();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_axonlite_reset_selection(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = axonlite_reset_selection_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_axonlite_cache_ready(void) { return axonlite_initial_cache_ready(); }
-CY_EXPORT void cy_axonlite_forget(void) { axonlite_forget_remote_state(); }
 
 CY_EXPORT bool cy_killallapps_apply(void *proc, int *outKilled)
 {
@@ -634,212 +471,27 @@ CY_EXPORT bool cy_killallapps_apply(void *proc, int *outKilled)
 
 CY_EXPORT void cy_killallapps_forget(void) { killallapps_forget_remote_state(); }
 
-CY_EXPORT int cy_appswitcher_remove(void *proc, const char *bundleID, double delay)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return (int)ASRemovalNotScheduled;
-    ASRemovalResult r = appswitcher_schedule_remove_in_session(bundleID, delay);
-    cy_end_sb(owned);
-    return (int)r;
-}
 
-CY_EXPORT void cy_sbmat_items_json(char *out, size_t outLen)
-{
-    if (!out || outLen == 0) return;
-    out[0] = '\0';
-    NSMutableArray *arr = [NSMutableArray array];
-    const SBMatItem *items = sbmat_items();
-    for (int i = 0; items && items[i].key; i++) {
-        [arr addObject:@{
-            @"key": @(items[i].key),
-            @"title": @(items[i].title ?: items[i].key),
-            @"icon": @(items[i].icon ?: "square.fill"),
-            @"recipes": @(items[i].recipes ?: ""),
-            @"defaultBlur": @(items[i].defaultBlur),
-            @"plainTint": @(items[i].plainTint),
-        }];
-    }
-    NSData *data = [NSJSONSerialization dataWithJSONObject:arr options:0 error:nil];
-    if (data.length) {
-        NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        cy_copy_string(out, outLen, s);
-    }
-}
 
-CY_EXPORT bool cy_sbmat_apply(void *proc, const char *json, char *whyOut, size_t whyLen)
-{
-    if (whyOut && whyLen) whyOut[0] = '\0';
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    NSMutableDictionary *config = [NSMutableDictionary dictionary];
-    if (json && json[0]) {
-        NSData *data = [NSData dataWithBytes:json length:strlen(json)];
-        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if ([obj isKindOfClass:NSDictionary.class]) {
-            for (NSString *key in (NSDictionary *)obj) {
-                id v = ((NSDictionary *)obj)[key];
-                if (![v isKindOfClass:NSDictionary.class]) continue;
-                NSDictionary *d = v;
-                NSMutableDictionary *item = [NSMutableDictionary dictionary];
-                item[@"mode"] = @([d[@"mode"] intValue]);
-                item[@"blur"] = @([d[@"blur"] doubleValue]);
-                id color = d[@"color"];
-                if ([color isKindOfClass:NSArray.class] && [(NSArray *)color count] >= 4) {
-                    item[@"color"] = color;
-                } else {
-                    item[@"color"] = @[@0.5, @0.5, @0.5, @1.0];
-                }
-                config[key] = item;
-            }
-        }
-    }
-    NSString *why = nil;
-    bool ok = sbmat_apply_in_session(config, &why);
-    if (!ok) cy_copy_string(whyOut, whyLen, why ?: @"SpringBoard Tools apply failed.");
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_sbcustomizer_apply(void *proc, int dockIcons, int hsCols, int hsRows, bool hideLabels,
-                                     bool arrangePages, int firstPageIcons, int otherPageIcons,
-                                     bool autoDockApp, const char *dockAppBundleID)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = sbcustomizer_apply_in_session(dockIcons, hsCols, hsRows, hideLabels, arrangePages,
-                                            firstPageIcons, otherPageIcons, autoDockApp, dockAppBundleID);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT int cy_sbcustomizer_hide_labels(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return 0;
-    int n = sbcustomizer_hide_home_labels_in_session();
-    cy_end_sb(owned);
-    return n;
-}
 
-CY_EXPORT int cy_sbcustomizer_swizzle_labels_hidden(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return 0;
-    int n = sbcustomizer_swizzle_home_labels_hidden();
-    cy_end_sb(owned);
-    return n;
-}
 
-CY_EXPORT int cy_sbcustomizer_restore_labels(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return 0;
-    int n = sbcustomizer_restore_home_labels();
-    cy_end_sb(owned);
-    return n;
-}
 
-CY_EXPORT int cy_sbcustomizer_labels_hook_active(void) { return sbcustomizer_home_labels_hook_active(); }
-CY_EXPORT void cy_sbcustomizer_forget_hook(void) { sbcustomizer_forget_home_labels_hook_state(); }
 
-CY_EXPORT int cy_sbcustomizer_set_dock_labels(void *proc, bool show, bool mayForce)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return 0;
-    int n = sbcustomizer_set_dock_labels_in_session(show, mayForce);
-    cy_end_sb(owned);
-    return n;
-}
 
-CY_EXPORT int cy_sbcustomizer_swizzle_labels_shown(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return 0;
-    int n = sbcustomizer_swizzle_labels_shown();
-    cy_end_sb(owned);
-    return n;
-}
 
 // ---- SpringBoard tweaks (journaled) -------------------------------------
 
-CY_EXPORT bool cy_tweaks_apply(void *proc, bool disableAppLibrary, bool disableIconFlyIn,
-                               bool zeroWakeAnimation, bool zeroBacklightFade, bool doubleTapToLock)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_tweaks_apply_in_session(disableAppLibrary, disableIconFlyIn, zeroWakeAnimation,
-                                         zeroBacklightFade, doubleTapToLock);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_tweaks_hide_new_app_dots(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_tweak_hide_new_app_dots_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_tweaks_undo_pending(int tweak) { return cy_tweak_undo_pending((DSTweak)tweak); }
 
-CY_EXPORT bool cy_tweaks_undo(void *proc, int tweak)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_tweak_undo_in_session((DSTweak)tweak);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT long long cy_tweaks_read_lockscreen(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return -1;
-    long long v = cy_tweak_read_lockscreen_duration_in_session();
-    cy_end_sb(owned);
-    return v;
-}
 
-CY_EXPORT bool cy_tweaks_extend_lockscreen(void *proc, long long seconds)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_tweak_extend_lockscreen_duration_in_session(seconds);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_drag_apply(void *proc, double coefficient)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_drag_coefficient_apply(coefficient);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT void cy_layout_prepare(void) { cy_layout_prepare_device_info(); }
 
-CY_EXPORT bool cy_layout_apply(void *proc, double exL, double exR, double exT, double exB,
-                               double dockL, double dockR, double homeScale, double dockScale)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_layout_apply_in_session(exL, exR, exT, exB, dockL, dockR, homeScale, dockScale);
-    cy_end_sb(owned);
-    return ok;
-}
 
-CY_EXPORT bool cy_layout_restore(void *proc)
-{
-    bool owned = false;
-    if (!cy_begin_sb(proc, &owned)) return false;
-    bool ok = cy_layout_restore_in_session();
-    cy_end_sb(owned);
-    return ok;
-}
 
 // ---- Font patcher / Tendies --------------------------------------------
 

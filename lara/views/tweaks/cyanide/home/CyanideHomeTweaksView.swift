@@ -42,8 +42,6 @@ struct CyanideHomeTweaksView: View {
                 }
 
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
-                    NavigationLink("Locked App Previews", destination: LockedAppPreviewsView(mgr: mgr))
-                        .disabled(!mgr.rcready)
                     NavigationLink("Lock Screen Duration", destination: LockScreenDurationView(mgr: mgr))
                         .disabled(!mgr.rcready && !mgr.vfsready && !mgr.sbxready)
                     NavigationLink("Double-Tap to Lock", destination: DoubleTapToLockView(mgr: mgr))

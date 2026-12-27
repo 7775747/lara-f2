@@ -17,9 +17,11 @@ struct CyanideToolsView: View {
                 NavigationLink(destination: QuickLoaderView()) {
                     Label("QuickLoader", systemImage: "bolt.fill")
                 }
+                .disabled(!mgr.rcready)
                 NavigationLink(destination: RepoTweaksView()) {
                     Label("RepoTweaks", systemImage: "tray.and.arrow.down.fill")
                 }
+                .disabled(!mgr.rcready)
                 NavigationLink(destination: InstallerSourcesView()) {
                     Label("Sources", systemImage: "list.bullet.rectangle")
                 }
@@ -38,9 +40,11 @@ struct CyanideToolsView: View {
                 NavigationLink(destination: CacheCleanerView()) {
                     Label("Cache Cleaner", systemImage: "trash.fill")
                 }
+                .disabled(!mgr.sbxready)
                 NavigationLink(destination: DaemonManagerView()) {
                     Label("Daemon Manager", systemImage: "gearshape.2.fill")
                 }
+                .disabled(!mgr.vfsready)
                 NavigationLink(destination: SystemInfoView()) {
                     Label("System Info", systemImage: "info.circle.fill")
                 }
@@ -50,12 +54,14 @@ struct CyanideToolsView: View {
                 NavigationLink(destination: HiddenSettingsView()) {
                     Label("Hidden Settings", systemImage: "eye.slash.fill")
                 }
+                .disabled(!mgr.sbxready && !mgr.vfsready)
             }
 
             Section(header: HeaderLabel(text: "Enhancements", icon: "sparkles")) {
                 NavigationLink(destination: JitCandidatesView()) {
                     Label("JIT Enabler (Enhanced)", systemImage: "bolt.horizontal.fill")
                 }
+                .disabled(!mgr.sbxready)
                 NavigationLink(destination: KeepAliveView()) {
                     Label("Keep Alive (Enhanced)", systemImage: "waveform.badge.mic")
                 }
@@ -71,6 +77,7 @@ struct CyanideToolsView: View {
                 NavigationLink(destination: SizeAnalyzerView()) {
                     Label("Folder Size Analyzer", systemImage: "chart.pie.fill")
                 }
+                .disabled(!mgr.sbxready)
             }
 
             Section {

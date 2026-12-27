@@ -139,7 +139,7 @@ void ch_journal_write(uint64_t addr, const void *newValue, int size,
 {
     if (!addr || !newValue || (size != 1 && size != 4 && size != 8)) return;
     uint64_t orig = 0, patched = 0;
-    if (!remote_read(addr, &orig, (uint64_t)size)) return;
+    if (!ch_remote_read(addr, &orig, (uint64_t)size)) return;
     memcpy(&patched, newValue, (size_t)size);
     ch_journal_record(@"w", addr, orig, patched, size, obj, cls);
 }
@@ -197,7 +197,7 @@ void ch_read_class_name(uint64_t obj, char *out, size_t outLen)
     if (!name) return;
     uint64_t heap = r_dlsym_call(R_TIMEOUT, "strdup", name, 0, 0, 0, 0, 0, 0, 0);
     if (!heap) return;
-    if (remote_read(heap, out, outLen - 1)) out[outLen - 1] = '\0';
+    if (ch_remote_read(heap, out, outLen - 1)) out[outLen - 1] = '\0';
     r_free(heap);
 }
 
@@ -240,8 +240,8 @@ bool ch_poke_pointer_ivar(uint64_t obj, uint64_t cls, const char *name, uint64_t
     uint64_t target = ch_resolve_ivar_target(obj, cls, name);
     if (!target) return false;
     ch_journal_write(target, &value, sizeof(value), obj, cls);
-    if (!remote_write(target, &value, sizeof(value))) return false;
-    uint64_t readback = remote_read64(target);
+    if (!ch_remote_write(target, &value, sizeof(value))) return false;
+    uint64_t readback = ch_remote_read64(target);
     ch_logf("[DST]   %-40s @ 0x%llx -> 0x%llx\n", name, target, readback);
     return readback == value;
 }
@@ -267,7 +267,7 @@ bool ch_poke_bool_ivar(uint64_t obj, uint64_t cls, const char *name, bool value)
         : 0;
     char encoding[8] = {0};
     bool encodingOK = typesCopy &&
-        remote_read(typesCopy, encoding, sizeof(encoding) - 1);
+        ch_remote_read(typesCopy, encoding, sizeof(encoding) - 1);
     r_free(typesCopy);
     if (!encodingOK ||
         (encoding[0] != 'B' && encoding[0] != 'c' && encoding[0] != 'C')) {
@@ -280,9 +280,9 @@ bool ch_poke_bool_ivar(uint64_t obj, uint64_t cls, const char *name, bool value)
     uint8_t byte = value ? 1 : 0;
     uint64_t target = obj + offset;
     ch_journal_write(target, &byte, 1, obj, cls);
-    if (!remote_write(target, &byte, sizeof(byte))) return false;
+    if (!ch_remote_write(target, &byte, sizeof(byte))) return false;
     uint8_t readback = 0xff;
-    if (!remote_read(target, &readback, sizeof(readback))) return false;
+    if (!ch_remote_read(target, &readback, sizeof(readback))) return false;
     ch_logf("[DST:APPLIB]   %s @ 0x%llx -> %u\n",
            name, target, (unsigned)readback);
     return readback == byte;
@@ -332,11 +332,11 @@ bool ch_poke_double_ivar(uint64_t obj, uint64_t cls, const char *name, double va
 
     union { double d; uint64_t u; } out = { .d = value };
     ch_journal_write(target, &out.u, sizeof(out.u), obj, cls);
-    if (!remote_write(target, &out.u, sizeof(out.u))) return false;
+    if (!ch_remote_write(target, &out.u, sizeof(out.u))) return false;
 
     // remote_read64 is a memory read, not a remote call: r_last_call_ok()
     // would report some earlier call. The value comparison is the check.
-    union { uint64_t u; double d; } readback = { .u = remote_read64(target) };
+    union { uint64_t u; double d; } readback = { .u = ch_remote_read64(target) };
     ch_logf("[DST]   %-40s @ 0x%llx -> %f\n", name, target, readback.d);
     return readback.u == out.u;
 }
@@ -346,7 +346,7 @@ static bool ch_isa_matches(uint64_t obj, uint64_t cls)
 {
     if (!obj || !cls) return true;
     uint64_t isa = 0;
-    if (!remote_read(obj, &isa, sizeof(isa))) return false;
+    if (!ch_remote_read(obj, &isa, sizeof(isa))) return false;
     return isa == cls ||
            (isa & 0x0000000ffffffff8ULL) == cls ||
            (isa & 0x007ffffffffffff8ULL) == cls;
@@ -407,8 +407,8 @@ bool ch_tweak_undo(CHTweak tweak)
         if (!ch_isa_matches(ch_unhex(e[@"obj"]), ch_unhex(e[@"cls"]))) { changed++; continue; }
         uint64_t current = 0;
         // Something else has written it since: leave its value.
-        if (!remote_read(addr, &current, (uint64_t)size) || current != patched) { changed++; continue; }
-        if (remote_write(addr, &orig, (uint64_t)size)) restored++;
+        if (!ch_remote_read(addr, &current, (uint64_t)size) || current != patched) { changed++; continue; }
+        if (ch_remote_write(addr, &orig, (uint64_t)size)) restored++;
     }
 
     if (tweak == CHTweakDoubleTapLock) {

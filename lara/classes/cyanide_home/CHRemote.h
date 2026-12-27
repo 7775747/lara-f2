@@ -21,6 +21,52 @@
 
 #define R_TIMEOUT 5
 
+// Namespace the home-port remote helpers to avoid duplicate symbols with the
+// status-port CYRemoteCompat layer (both implement the same r_* API).
+#define r_alloc_str ch_r_alloc_str
+#define r_array_items_of_class ch_r_array_items_of_class
+#define r_cfstr ch_r_cfstr
+#define r_class ch_r_class
+#define r_dlsym_call ch_r_dlsym_call
+#define r_free ch_r_free
+#define r_invocation_invoke_main ch_r_invocation_invoke_main
+#define r_invocation_retained ch_r_invocation_retained
+#define r_invoke_after_delay ch_r_invoke_after_delay
+#define r_is_objc_ptr ch_r_is_objc_ptr
+#define r_ivar_value ch_r_ivar_value
+#define r_last_async_maybe_ran ch_r_last_async_maybe_ran
+#define r_last_call_ok ch_r_last_call_ok
+#define r_last_main_ok ch_r_last_main_ok
+#define r_last_main_sent ch_r_last_main_sent
+#define r_msg ch_r_msg
+#define r_msg2 ch_r_msg2
+#define r_msg2_main ch_r_msg2_main
+#define r_msg2_main_async ch_r_msg2_main_async
+#define r_msg2_main_raw ch_r_msg2_main_raw
+#define r_msg2_main_raw_async ch_r_msg2_main_raw_async
+#define r_msg2_main_retained ch_r_msg2_main_retained
+#define r_msg2_main_struct_ret ch_r_msg2_main_struct_ret
+#define r_msg_main ch_r_msg_main
+#define r_msg_main_raw ch_r_msg_main_raw
+#define r_nsstr_retained ch_r_nsstr_retained
+#define r_perf_report ch_r_perf_report
+#define r_perf_reset ch_r_perf_reset
+#define r_perf_round_trips ch_r_perf_round_trips
+#define r_perf_snapshot ch_r_perf_snapshot
+#define r_perform_main ch_r_perform_main
+#define r_read_nsstring ch_r_read_nsstring
+#define r_release ch_r_release
+#define r_responds ch_r_responds
+#define r_responds_main ch_r_responds_main
+#define r_sel ch_r_sel
+#define r_settle_get_mode ch_r_settle_get_mode
+#define r_settle_set_mode ch_r_settle_set_mode
+#define r_settle_us ch_r_settle_us
+#define remote_call_current_pid ch_remote_call_current_pid
+#define remote_call_current_process_generation ch_remote_call_current_process_generation
+#define remote_call_uses_vphone_bridge ch_remote_call_uses_vphone_bridge
+
+
 NS_ASSUME_NONNULL_BEGIN
 
 #ifdef __OBJC__
@@ -110,11 +156,11 @@ bool     r_invocation_invoke_main(uint64_t inv, uint64_t target);
 bool     r_read_nsstring(uint64_t str, char *out, size_t outLen);
 
 // Low-level memory helpers on the active session.
-bool     remote_read(uint64_t src, void *dst, uint64_t size);
-uint64_t remote_read64(uint64_t src);
-bool     remote_write(uint64_t dst, const void *src, uint64_t size);
-bool     remote_write64(uint64_t dst, uint64_t value);
-bool     remote_writeStr(uint64_t dst, const char *str);
+bool     ch_remote_read(uint64_t src, void *dst, uint64_t size);
+uint64_t ch_remote_read64(uint64_t src);
+bool     ch_remote_write(uint64_t dst, const void *src, uint64_t size);
+bool     ch_remote_write64(uint64_t dst, uint64_t value);
+bool     ch_remote_writeStr(uint64_t dst, const char *str);
 int      remote_call_current_pid(void);
 uint64_t remote_call_current_process_generation(void);
 bool     remote_call_uses_vphone_bridge(void);

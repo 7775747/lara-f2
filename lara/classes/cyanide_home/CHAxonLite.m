@@ -271,7 +271,7 @@ static uint64_t axn_ivar_value_cached(uint64_t obj, AXNIvarSlot slot, const char
     }
 
     if (entry->offset < 0) return 0;
-    return remote_read64(obj + (uint64_t)entry->offset);
+    return ch_remote_read64(obj + (uint64_t)entry->offset);
 }
 
 static bool axn_responds_sel_main(uint64_t obj, AXNSelSlot slot, const char *name)
@@ -328,7 +328,7 @@ static bool axn_object_class_name(uint64_t obj, char *out, size_t outLen)
 
     uint64_t heapName = r_dlsym_call(R_TIMEOUT, "strdup", name, 0, 0, 0, 0, 0, 0, 0);
     if (!heapName) return false;
-    bool ok = remote_read(heapName, out, outLen - 1);
+    bool ok = ch_remote_read(heapName, out, outLen - 1);
     r_free(heapName);
     if (ok) out[outLen - 1] = '\0';
     return ok && out[0] != '\0';

@@ -247,6 +247,20 @@ scripts/, lara.xcodeproj        build files
 * **Terminus / Revealer team** — the compiler-clone transport and profile field semantics
   adapted from Terminus; the derived code is under **GPL-3.0** (see
   [`lara/kexploit/LICENSE_Terminus.txt`](lara/kexploit/LICENSE_Terminus.txt)).
+  Terminus credits: 0xjohnny (ANE exploit), ecc521 (freed-page KASLR resolver), forcequit
+  (RemoteCall), htrowii (ANE research), weezerOSINT/Zword (tooling), Alfie CG
+  (`libgrabkernel2`), opa334 (ChOma/XPF/Dopamine), wh1te4ever, Siguza (libkrw).
+* **Cyanide** — feature/tweak logic and UI ports adapted from
+  [kolbicz/Cyanide](https://github.com/kolbicz/Cyanide) (AGPL-3.0), with upstream credits
+  opa334 (ChOma/XPF), wh1te4ever, rooootdev/lara, kolbicz, d1y/cyanide-ios, hxhlb
+  (iPad Dock), tomt000 (Dynamic Stage inspiration), rpetrich (Powercuff), Julio Verne
+  (Gravity), leminlimez (Nugget), and the Cyanide README credit list. License copies:
+  `lara/classes/cyanide_{status,home,tools}/LICENSE_Cyanide_*_AGPL-3.0.txt`.
+* **Fluidity** — animation-speed tweak logic and UI adapted from
+  [RomashkaTea/Fluidity](https://github.com/RomashkaTea/Fluidity) (GPL-3.0), based on
+  Terminus credits above. License copy: `lara/classes/fluidity/LICENSE_Fluidity_GPL-3.0.txt`;
+  notice: `lara/classes/fluidity/NOTICE_Fluidity.txt`. AGPL-3.0 and GPL-3.0 are compatible
+  under AGPL-3.0 section 13.
 * **libkrw** — libkrw-style kernel R/W API conventions.
 * **CVE-2026-132412** — public decmpfs uninitialized-page leak writeup
   (<https://willenborg.dev/blog/missed-a-spot/>), used as a KASLR slide oracle where the
@@ -259,7 +273,10 @@ scripts/, lara.xcodeproj        build files
 
 **Licenses:** lara-f2 is distributed under the **GNU Affero General Public License v3.0**
 (see [LICENSE](LICENSE)). The Terminus-derived compiler-clone transport is **GPL-3.0**
-(`lara/kexploit/LICENSE_Terminus.txt`). Third-party components retain their licenses under
+(`lara/kexploit/LICENSE_Terminus.txt`). The Cyanide ports are **AGPL-3.0** (license copies in
+`lara/classes/cyanide_*/`), and the Fluidity port is **GPL-3.0**
+(`lara/classes/fluidity/LICENSE_Fluidity_GPL-3.0.txt`); see `PORT_NOTES.md` for attribution.
+Third-party components retain their licenses under
 `lara/licenses/`: ChOma (MIT), XPF (MIT), `libgrabkernel2` (MIT), RootHideManagerApp (MIT).
 
 ---

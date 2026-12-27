@@ -64,33 +64,11 @@ struct CyanideStatusHubView: View {
                 }
 
                 Section(header: HeaderLabel(text: "SpringBoard Extras", icon: "wrench.and.screwdriver")) {
-                    NavigationLink("Floating Dock", destination: FloatingDockView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("App Switcher Grid", destination: AppSwitcherGridView(mgr: mgr))
-                        .disabled(!mgr.rcready)
                     NavigationLink("Locked App Previews", destination: LockedPreviewsView(mgr: mgr))
                         .disabled(!mgr.rcready)
                     NavigationLink("Silent Automations", destination: SilentAutomationsView(mgr: mgr))
                         .disabled(!mgr.rcready)
-                    NavigationLink("Auto-Close Switcher", destination: SwitcherAutoCloseView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("CarPlay without Siri", destination: CarPlaySiriView(mgr: mgr))
-                        .disabled(!mgr.dsready)
-                    NavigationLink("Gravity Lite", destination: GravityLiteView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("Axon Lite", destination: AxonLiteView(mgr: mgr))
-                        .disabled(!mgr.rcready)
                     NavigationLink("Kill All Apps", destination: KillAllAppsView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("SpringBoard Materials", destination: SpringBoardMaterialsView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("SpringBoard Customizer", destination: SpringBoardCustomizerView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("SpringBoard Tweaks", destination: SpringBoardTweaksView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("Layout Extras", destination: LayoutExtrasView(mgr: mgr))
-                        .disabled(!mgr.rcready)
-                    NavigationLink("Animation Speed", destination: DragCoefficientView(mgr: mgr))
                         .disabled(!mgr.rcready)
                 }
 

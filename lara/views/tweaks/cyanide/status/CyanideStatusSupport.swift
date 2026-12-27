@@ -102,23 +102,7 @@ func cy_stagestrip_running() -> Bool
 @_silgen_name("cy_stagestrip_forget")
 func cy_stagestrip_forget()
 
-@_silgen_name("cy_floatingdock_apply")
-func cy_floatingdock_apply(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_floatingdock_stop")
-func cy_floatingdock_stop(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_floatingdock_relayout")
-func cy_floatingdock_relayout(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_floatingdock_has_state")
-func cy_floatingdock_has_state() -> Bool
-@_silgen_name("cy_floatingdock_forget")
-func cy_floatingdock_forget()
 
-@_silgen_name("cy_appswitchergrid_apply")
-func cy_appswitchergrid_apply(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_appswitchergrid_stop")
-func cy_appswitchergrid_stop(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_appswitchergrid_forget")
-func cy_appswitchergrid_forget()
 
 @_silgen_name("cy_lockedpreviews_apply")
 func cy_lockedpreviews_apply(_ proc: UnsafeMutableRawPointer?) -> Bool
@@ -134,91 +118,19 @@ func cy_silentautomations_set(_ proc: UnsafeMutableRawPointer?, _ hide: Bool) ->
 @_silgen_name("cy_silentautomations_status")
 func cy_silentautomations_status(_ proc: UnsafeMutableRawPointer?) -> Int
 
-@_silgen_name("cy_autoclose_apply")
-func cy_autoclose_apply(_ proc: UnsafeMutableRawPointer?, _ bundleCSV: UnsafePointer<CChar>?) -> Bool
-@_silgen_name("cy_autoclose_stop")
-func cy_autoclose_stop(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_autoclose_forget")
-func cy_autoclose_forget()
 
-@_silgen_name("cy_carplaysiri_connected")
-func cy_carplaysiri_connected() -> Bool
-@_silgen_name("cy_carplaysiri_apply")
-func cy_carplaysiri_apply() -> Int32
 
-@_silgen_name("cy_gravitylite_apply")
-func cy_gravitylite_apply(_ proc: UnsafeMutableRawPointer?, _ json: UnsafePointer<CChar>?) -> Bool
-@_silgen_name("cy_gravitylite_stop")
-func cy_gravitylite_stop(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_gravitylite_explosion")
-func cy_gravitylite_explosion(_ proc: UnsafeMutableRawPointer?, _ force: Double) -> Bool
-@_silgen_name("cy_gravitylite_forget")
-func cy_gravitylite_forget()
 
-@_silgen_name("cy_axonlite_apply")
-func cy_axonlite_apply(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_axonlite_stop")
-func cy_axonlite_stop(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_axonlite_stop_fast")
-func cy_axonlite_stop_fast(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_axonlite_reset_selection")
-func cy_axonlite_reset_selection(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_axonlite_cache_ready")
-func cy_axonlite_cache_ready() -> Bool
-@_silgen_name("cy_axonlite_forget")
-func cy_axonlite_forget()
 
 @_silgen_name("cy_killallapps_apply")
 func cy_killallapps_apply(_ proc: UnsafeMutableRawPointer?, _ outKilled: UnsafeMutablePointer<Int32>?) -> Bool
 @_silgen_name("cy_killallapps_forget")
 func cy_killallapps_forget()
 
-@_silgen_name("cy_appswitcher_remove")
-func cy_appswitcher_remove(_ proc: UnsafeMutableRawPointer?, _ bundleID: UnsafePointer<CChar>?, _ delay: Double) -> Int32
 
-@_silgen_name("cy_sbmat_items_json")
-func cy_sbmat_items_json(_ out: UnsafeMutablePointer<CChar>?, _ outLen: Int)
-@_silgen_name("cy_sbmat_apply")
-func cy_sbmat_apply(_ proc: UnsafeMutableRawPointer?, _ json: UnsafePointer<CChar>?, _ whyOut: UnsafeMutablePointer<CChar>?, _ whyLen: Int) -> Bool
 
-@_silgen_name("cy_sbcustomizer_apply")
-func cy_sbcustomizer_apply(_ proc: UnsafeMutableRawPointer?, _ dockIcons: Int32, _ hsCols: Int32, _ hsRows: Int32, _ hideLabels: Bool, _ arrangePages: Bool, _ firstPageIcons: Int32, _ otherPageIcons: Int32, _ autoDockApp: Bool, _ dockAppBundleID: UnsafePointer<CChar>?) -> Bool
-@_silgen_name("cy_sbcustomizer_hide_labels")
-func cy_sbcustomizer_hide_labels(_ proc: UnsafeMutableRawPointer?) -> Int32
-@_silgen_name("cy_sbcustomizer_swizzle_labels_hidden")
-func cy_sbcustomizer_swizzle_labels_hidden(_ proc: UnsafeMutableRawPointer?) -> Int32
-@_silgen_name("cy_sbcustomizer_restore_labels")
-func cy_sbcustomizer_restore_labels(_ proc: UnsafeMutableRawPointer?) -> Int32
-@_silgen_name("cy_sbcustomizer_labels_hook_active")
-func cy_sbcustomizer_labels_hook_active() -> Int32
-@_silgen_name("cy_sbcustomizer_forget_hook")
-func cy_sbcustomizer_forget_hook()
-@_silgen_name("cy_sbcustomizer_set_dock_labels")
-func cy_sbcustomizer_set_dock_labels(_ proc: UnsafeMutableRawPointer?, _ show: Bool, _ mayForce: Bool) -> Int32
-@_silgen_name("cy_sbcustomizer_swizzle_labels_shown")
-func cy_sbcustomizer_swizzle_labels_shown(_ proc: UnsafeMutableRawPointer?) -> Int32
 
-@_silgen_name("cy_tweaks_apply")
-func cy_tweaks_apply(_ proc: UnsafeMutableRawPointer?, _ disableAppLibrary: Bool, _ disableIconFlyIn: Bool, _ zeroWakeAnimation: Bool, _ zeroBacklightFade: Bool, _ doubleTapToLock: Bool) -> Bool
-@_silgen_name("cy_tweaks_hide_new_app_dots")
-func cy_tweaks_hide_new_app_dots(_ proc: UnsafeMutableRawPointer?) -> Bool
-@_silgen_name("cy_tweaks_undo_pending")
-func cy_tweaks_undo_pending(_ tweak: Int32) -> Bool
-@_silgen_name("cy_tweaks_undo")
-func cy_tweaks_undo(_ proc: UnsafeMutableRawPointer?, _ tweak: Int32) -> Bool
-@_silgen_name("cy_tweaks_read_lockscreen")
-func cy_tweaks_read_lockscreen(_ proc: UnsafeMutableRawPointer?) -> Int64
-@_silgen_name("cy_tweaks_extend_lockscreen")
-func cy_tweaks_extend_lockscreen(_ proc: UnsafeMutableRawPointer?, _ seconds: Int64) -> Bool
 
-@_silgen_name("cy_drag_apply")
-func cy_drag_apply(_ proc: UnsafeMutableRawPointer?, _ coefficient: Double) -> Bool
-@_silgen_name("cy_layout_prepare")
-func cy_layout_prepare()
-@_silgen_name("cy_layout_apply")
-func cy_layout_apply(_ proc: UnsafeMutableRawPointer?, _ exL: Double, _ exR: Double, _ exT: Double, _ exB: Double, _ dockL: Double, _ dockR: Double, _ homeScale: Double, _ dockScale: Double) -> Bool
-@_silgen_name("cy_layout_restore")
-func cy_layout_restore(_ proc: UnsafeMutableRawPointer?) -> Bool
 
 @_silgen_name("cy_fontpatch_adapt_file")
 func cy_fontpatch_adapt_file(_ targetPath: UnsafePointer<CChar>?, _ sourcePath: UnsafePointer<CChar>?, _ outPath: UnsafeMutablePointer<CChar>?, _ outPathLen: Int, _ noteOut: UnsafeMutablePointer<CChar>?, _ noteLen: Int) -> Bool

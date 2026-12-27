@@ -133,7 +133,7 @@ static bool ac_set_argument(uint64_t inv, const void *value, size_t size, uint64
 {
     uint64_t mem = r_dlsym_call(R_TIMEOUT, "calloc", 1, 8, 0, 0, 0, 0, 0, 0);
     if (!mem) return false;
-    bool ok = remote_write(mem, value, size);
+    bool ok = ch_remote_write(mem, value, size);
     if (ok) {
         r_msg2(inv, "setArgument:atIndex:", mem, index, 0, 0);
         ok = r_last_call_ok();
