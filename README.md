@@ -284,9 +284,13 @@ scripts/, lara.xcodeproj        build files
   reporter retest; profile slide-pin candidates for that beta kext are still being
   validated by CI. Other slide-pin failures (e.g. iPhone15,4/24A446 #35) remain open;
   report logs with the exact machine/build/profile sha.
-- **M2/M4 iPad kernel panics (issues #52, #54).** Reported at ~66% on iPad M2/M4 24A446
-  (wide-VA, ANE subtype 5/7). Native per-subtype carrier templates are **not** shipped; lara
-  retargets its h17 templates and these devices are unverified and currently panic-prone.
+- **M2/M4 iPad kernel panics (issues #52, #54).** v1.0.25 detects whether a wide-VA
+  kernel actually carries top-byte pointer tags from observed plain pointers and strips
+  PAC/sign bits to canonical pointers when it does not. This targets the M2/M4 iPad
+  (iPad14,3/iPad16,3 24A446) panic where a PAC-signed `task->map` pointer kept a
+  signature nibble as a tag and faulted in `ANE_ProgramPrepare`. Not yet retested on
+  iPad hardware; native per-subtype carrier templates are still not shipped, and lara
+  still retargets its h17 templates for subtype 5/7.
 - **iPhone 12 / A14 RemoteCall (issue #51).** v1.0.21 replaces the hardcoded thread
   `CpuDatap` offset with the signed-profile value and broadens target-thread selection;
   retest is required. Wide-VA RemoteCall/JIT tag-check panics (#34, #57) are still under
@@ -295,6 +299,10 @@ scripts/, lara.xcodeproj        build files
   + load + full Initialize). Other A14 devices/builds (#47, #56) need retest/profile checks.
 - **Missing profiles / unsupported builds.** Profiles are signed per exact machine + build;
   unsupported combinations fail closed with no profile. Coverage requests are handled by CI.
+- **Liquid Glass persistence (issue #63).** v1.0.25 fixes Reset Tweaks writing the
+  restored GlobalPreferences plist, stores unwrapped Boolean values, and kills cfprefsd
+  after applying/resetting so its stale cache cannot overwrite the plist on reboot.
+  Not yet retested on the reporter's iPhone13,1/24A446.
 - **Tweaks/UI issues** (dirtyZero submenus, font/JIT panics, Duo RemoteCall) are separate
   from the core exploit and may still be broken.
 
