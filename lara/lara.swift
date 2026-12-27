@@ -423,10 +423,12 @@ struct lara: App {
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .inactive:
-            print("[lifecycle] scene inactive")
+            // Transient inactive (app switcher, Control Center, notification
+            // shade, respring transition) must not tear down kernel state:
+            // doing so forced a full re-init on return and exhausted the ANE
+            // program budget. Real suspension arrives as .background below.
+            print("[lifecycle] scene inactive (state preserved)")
             fflush(stdout)
-            if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
-            handlebg("inactive")
 
         case .background:
             print("[lifecycle] scene background")
@@ -450,10 +452,24 @@ struct lara: App {
         print("[lifecycle] handlebg start reason=\(reason) dsrunning=\(mgr.dsrunning) dsready=\(mgr.dsready) rcready=\(mgr.rcready) inFlight=\(mgr.lifecycleTeardownInFlight)")
         fflush(stdout)
         mgr.sceneIsActive = false
-        // Perform cleanup synchronously (bounded by the semaphore timeout in
-        // laramgr) so the socket carrier and RemoteCall exception state are
-        // torn down before iOS suspends the process.
-        mgr.teardownForLifecycle(reason: reason)
+        // Ask iOS for extra execution time so cleanupQueue can finish
+        // destroying RemoteCall and restoring the socket carrier before the
+        // app is suspended. Without this, a >3s teardown could be frozen
+        // mid-cleanup and leave SpringBoard/lara wedged until reboot.
+        var bgTask = UIBackgroundTaskIdentifier.invalid
+        bgTask = UIApplication.shared.beginBackgroundTask(
+            withName: "lara-lifecycle-teardown", expirationHandler: {
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
+            })
+        mgr.teardownForLifecycle(reason: reason, completion: {
+            if bgTask != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTask)
+                bgTask = .invalid
+            }
+        }, reinitAfter: true, waitSeconds: 8.0)
         print("[lifecycle] handlebg returned")
         fflush(stdout)
     }

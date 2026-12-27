@@ -266,6 +266,37 @@ scripts/, lara.xcodeproj        build files
 
 ---
 
+## Known issues & limitations (v1.0.21)
+
+- **App black screen / frozen after respring, close, or reopen (issues #45, #43, #55).**
+  A successful exploit leaves kernel state that can wedge the app/SpringBoard on later
+  launches; v1.0.21 adds a lifecycle mitigation (transient `inactive` no longer tears down
+  kernel state; background teardown gets an iOS background-task assertion), but this is
+  **not fully verified** and the black screen is still a known issue. Workaround: reboot the
+  device (or reinstall/relaunch after reboot) before starting a new session. Do not leave the
+  app via the app switcher during an active exploit/RemoteCall session if you need it to
+  survive.
+- **Slide pin failures on some devices/builds (issue #35, #56).** `SLIDE_FAIL -7` and
+  `CALIBRATION_FAIL -10` are still reported on a subset of profiles (e.g. iPhone15,4/24A446,
+  iPhone13,4/24A5390f). v1.0.19 improved vote coverage and v1.0.20 fixed h13/h12 clone
+  loading, but profile/template mismatches remain possible; report logs with the exact
+  machine/build/profile sha.
+- **M2/M4 iPad kernel panics (issues #52, #54).** Reported at ~66% on iPad M2/M4 24A446
+  (wide-VA, ANE subtype 5/7). Native per-subtype carrier templates are **not** shipped; lara
+  retargets its h17 templates and these devices are unverified and currently panic-prone.
+- **iPhone 12 / A14 RemoteCall (issue #51).** v1.0.21 replaces the hardcoded thread
+  `CpuDatap` offset with the signed-profile value and broadens target-thread selection;
+  retest is required. Wide-VA RemoteCall/JIT tag-check panics (#34, #57) are still under
+  investigation.
+- **h13/subtype 4 status.** iPhone13,2/24A446 is confirmed working on v1.0.20 (clone compile
+  + load + full Initialize). Other A14 devices/builds (#47, #56) need retest/profile checks.
+- **Missing profiles / unsupported builds.** Profiles are signed per exact machine + build;
+  unsupported combinations fail closed with no profile. Coverage requests are handled by CI.
+- **Tweaks/UI issues** (dirtyZero submenus, font/JIT panics, Duo RemoteCall) are separate
+  from the core exploit and may still be broken.
+
+---
+
 ## Disclaimer & authorized research
 
 This is **AI-generated security research** for coordinated disclosure. It targets only the
