@@ -319,6 +319,7 @@ void abandon_remote_call(void)
 
 bool remote_call_has_local_state(void) { return gCYProc != nil; }
 void remote_call_set_next_init_target_threads(const char *process, int count) { (void)process; (void)count; }
+void remote_call_set_next_init_original_thread(void) { rc_set_next_init_no_synthetic(1); }
 void remote_call_set_verbose(bool on) { (void)on; }
 int remote_call_last_init_injected(void) { return 1; }
 uint64_t remote_call_last_init_trap_ms(void) { return 0; }

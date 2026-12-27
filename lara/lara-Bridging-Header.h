@@ -26,6 +26,7 @@
 void cy_clear_external_proc(void);
 void cy_quiesce_external_proc(void);
 void cy_resume_external_proc(void);
+void cy_stop_all_status_overlays(void);
 
 #import <zlib.h>
 

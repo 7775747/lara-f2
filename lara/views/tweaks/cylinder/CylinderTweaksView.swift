@@ -19,6 +19,24 @@ struct CylinderTweaksView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text(L("NOT WORKING"))
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.12))
+                            .clipShape(Capsule())
+                        Spacer()
+                    }
+                    Text(L("Live SpringBoard per-frame animation is not applied by this port; the catalog, Lua preview, prefs and hook probe remain available."))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
                 Section(header: HeaderLabel(text: "Cylinder", icon: "circle.dashed"),
                         footer: Text("Cylinder-Reborn feature port: Lua-driven icon page-swipe effects. Enabled/randomize/effect/formula settings mirror com.ryannair05.cylinder.")) {
                     Toggle(L("Enable Cylinder"), isOn: $prefs.enabled)
