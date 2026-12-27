@@ -231,6 +231,8 @@ final class RemoteProfileUpdater {
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
+        // Always bypass the system URLCache (including manual Refresh): this
+        // class owns TTL/meta decisions and ETag/If-None-Match revalidation.
         req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         if let e = etag, !e.isEmpty {
             req.setValue(e, forHTTPHeaderField: "If-None-Match")
@@ -305,6 +307,7 @@ final class RemoteProfileUpdater {
         let urls = profileURLs(machine: machine, build: build, mode: mode)
         var lastErr = "no-url"
         var saw404 = false
+        var only404 = true
         for (_, url) in urls.enumerated() {
             let etag = cachedEtag
             var r = fetchOnce(urlString: url, etag: etag, timeout: timeout)
@@ -328,27 +331,30 @@ final class RemoteProfileUpdater {
                 r = fetchOnce(urlString: url, etag: nil, timeout: timeout)
                 if r.status == 304 {
                     lastErr = "304-after-unconditional"
+                    only404 = false
                     continue
                 }
             }
             if r.status == 404 {
-                print("[remote] fetch fail url=\(url) status=404 (not-found)")
+                print("[remote] fetch fail url=\(url) status=404 (not-found); trying next base if available")
                 fflush(stdout)
                 lastErr = "http-404"
                 saw404 = true
-                break
+                continue
             }
             if r.status != 200 {
                 let detail = r.error.isEmpty ? "http-\(r.status)" : r.error
                 print("[remote] fetch fail url=\(url) status=\(r.status) err=\(detail)")
                 fflush(stdout)
                 lastErr = detail
+                only404 = false
                 continue
             }
             guard let body = r.data, !body.isEmpty else {
                 print("[remote] fetch fail url=\(url) empty-body")
                 fflush(stdout)
                 lastErr = "empty-body"
+                only404 = false
                 continue
             }
             let (ok, err) = verifySigned(body, machine: machine, build: build, apply: false)
@@ -356,6 +362,7 @@ final class RemoteProfileUpdater {
                 print("[remote] REJECT url=\(url) bytes=\(body.count) reason=\(err)")
                 fflush(stdout)
                 lastErr = "reject:\(err)"
+                only404 = false
                 continue
             }
             // Atomic cache write + ETag/source/metadata.
@@ -373,6 +380,7 @@ final class RemoteProfileUpdater {
                 print("[remote] cache write failed: \(error.localizedDescription)")
                 fflush(stdout)
                 lastErr = "cache-write-failed"
+                only404 = false
                 continue
             }
             let (cok, cerr) = verifyCached(machine: machine, build: build)
@@ -382,9 +390,10 @@ final class RemoteProfileUpdater {
                 return (true, "accepted")
             }
             lastErr = "cache-verify-failed:\(cerr)"
+            only404 = false
         }
-        if saw404 {
-            print("[remote] NO PROFILE (not-found)")
+        if saw404 && only404 {
+            print("[remote] NO PROFILE (all bases not-found)")
             fflush(stdout)
             return (false, "not-found:http-404")
         }
@@ -425,25 +434,36 @@ final class RemoteProfileUpdater {
                 return true
             }
             var staleReason = "no-meta"
+            var forceUnconditional = false
             if let meta {
-                if meta.appTag != appTag { staleReason = "app-version-changed" }
-                else if meta.expired(now: now) { staleReason = "ttl-expired" }
+                if meta.appTag != appTag {
+                    staleReason = "app-version-changed"
+                    forceUnconditional = true
+                } else if meta.expired(now: now) {
+                    staleReason = "ttl-expired"
+                }
+            } else {
+                // Legacy/partial cache (e.g. upgrade from v1.0.25) has no meta:
+                // reset ETag/meta and make one unconditional request.
+                forceUnconditional = true
             }
             if CommandLine.arguments.contains("-profilenetoffline") {
                 print("[remote] startup offline cache fallback machine=\(machine) build=\(build) reason=\(staleReason) network_requests=\(requestCount() - startReq)")
                 fflush(stdout)
                 return true
             }
-            // App version/build change invalidates the TTL cache and ETag so
-            // the next online launch performs one fresh profile request. A
-            // valid signed cached profile is still kept as offline fallback.
-            if let meta, meta.appTag != appTag {
+            // App version/build/cache-format change invalidates ETag/source/meta
+            // so the next online launch performs one unconditional profile
+            // request. The valid signed cached profile stays as offline fallback.
+            if forceUnconditional {
                 try? FileManager.default.removeItem(at: paths.etag)
                 try? FileManager.default.removeItem(at: paths.meta)
+                try? FileManager.default.removeItem(at: paths.source)
+                try? FileManager.default.removeItem(at: paths.negative)
             }
             print("[remote] startup cache stale machine=\(machine) build=\(build) reason=\(staleReason); fetching profile")
             fflush(stdout)
-            let r = runUpdate(mode: "startup", timeout: 6)
+            let r = runUpdate(mode: "startup", timeout: 6, forceUnconditional: forceUnconditional)
             let delta = requestCount() - startReq
             if r.ok {
                 print("[remote] startup fetch result=1 status=\(r.status) network_requests=\(delta)")

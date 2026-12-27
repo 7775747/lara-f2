@@ -132,6 +132,21 @@ struct lara: App {
                         return
                     }
                 }
+                if isAutorun && CommandLine.arguments.contains("-profilerefresh") {
+                    let sem = DispatchSemaphore(value: 0)
+                    var refreshOK = false
+                    RemoteProfileUpdater.shared.refreshProfile { ok, status in
+                        print("[profilerefresh] result=\(ok ? 1 : 0) status=\(status)")
+                        fflush(stdout)
+                        refreshOK = ok
+                        sem.signal()
+                    }
+                    _ = sem.wait(timeout: .now() + 25)
+                    if CommandLine.arguments.contains("-profilerefreshonly") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(refreshOK ? 0 : 1) }
+                        return
+                    }
+                }
                 iconthememgr.startPendingFixupIfPossible()
                 // beautiful name root
                 // thanks
