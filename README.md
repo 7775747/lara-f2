@@ -4,8 +4,8 @@
   <p><b>Profile-driven ANE F2 plane-ID kernel R/W customization toolbox.</b><br>
   iOS 27.0 – 27.2.1 · 41 devices / 701 builds in the auto-offsets DB · data-only libkrw backend</p>
   <p><b>Latest Release</b> — 
-  <a href="https://github.com"><code>lara-f2.ipa</code></a> · 
-  <a href="https://github.com"><code>lara-f2.ipa.sha256</code></a> · 
+  <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa"><code>lara-f2.ipa</code></a> · 
+  <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa.sha256"><code>lara-f2.ipa.sha256</code></a> · 
   <a href="https://github.com/Ping-2o/lara-f2/releases">All releases</a> · 
   <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a>
   </p>
