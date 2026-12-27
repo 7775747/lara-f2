@@ -276,11 +276,14 @@ scripts/, lara.xcodeproj        build files
   device (or reinstall/relaunch after reboot) before starting a new session. Do not leave the
   app via the app switcher during an active exploit/RemoteCall session if you need it to
   survive.
-- **Slide pin failures on some devices/builds (issue #35, #56).** `SLIDE_FAIL -7` and
-  `CALIBRATION_FAIL -10` are still reported on a subset of profiles (e.g. iPhone15,4/24A446,
-  iPhone13,4/24A5390f). v1.0.19 improved vote coverage and v1.0.20 fixed h13/h12 clone
-  loading, but profile/template mismatches remain possible; report logs with the exact
-  machine/build/profile sha.
+- **Slide pin failures on some devices/builds (issue #35, #56).** v1.0.22 requires each
+  leaked vote to match the full low-VA address `candidate_va + slide` (rejecting random
+  user/data qwords that aligned all candidates at a false slide) and lets a dominant
+  partial-mask slide be accepted at timeout with kernel Mach-O calibration verification.
+  This addresses the iPhone13,4/24A5390f false-slide calibration failure (#56), pending
+  reporter retest; profile slide-pin candidates for that beta kext are still being
+  validated by CI. Other slide-pin failures (e.g. iPhone15,4/24A446 #35) remain open;
+  report logs with the exact machine/build/profile sha.
 - **M2/M4 iPad kernel panics (issues #52, #54).** Reported at ~66% on iPad M2/M4 24A446
   (wide-VA, ANE subtype 5/7). Native per-subtype carrier templates are **not** shipped; lara
   retargets its h17 templates and these devices are unverified and currently panic-prone.
