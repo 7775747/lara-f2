@@ -131,13 +131,11 @@ Deep dives:
 
 ---
 
-## Supported devices & iOS
+## Supported iOS
 
 | | |
 |---|---|
-| **Reference device** | iPhone 16e (`iPhone17,5`, arm64e, T8140) — iOS 27.0 RC `24A435` |
 | **Supported iOS** | **27.0 – 27.2.1** (including 27.0 beta 1 `24A5355q`, 27.0 `24A435`/`24A437`, 27.0.1 `24A446`, 27.2 `24B119`, 27.2.1 `24B156`, plus other 27.x builds covered by the DB) |
-| **Devices** | **41+ devices / 701+ builds** in the signed profile DB (iPhones and iPads, H11–H18 ANE families; 39-bit classic and 42-bit wide VA) |
 | **Profile source** | https://lara-f2.pages.dev/v1/profile/`<machine>`/`<build>`.json (Ed25519-signed, local cache) |
 | **Slide leak** | LZFSE `bvxn` trigger on 27.0–27.2.1; decmpfs ResourceFork (CVE-2026-132412) where available. 27.3+ has neither leak and needs a seeded/cached slide — not part of the supported range. |
 | **Primitive** | Data-only arbitrary 64-bit kernel read/write (writable kernel memory only) |
