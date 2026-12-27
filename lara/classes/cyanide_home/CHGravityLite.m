@@ -1414,8 +1414,12 @@ bool ch_gravity_apply(CHGravityConfig config)
         return false;
     }
     int iosMajor = gl_remote_ios_major();
-    bool ios26Detected = iosMajor >= 26;
+    bool ios26Detected = iosMajor == 26;
     bool ios17Detected = iosMajor == 17;
+    // iOS 27 changed the SpringBoard icon-list hierarchy that the live-icon
+    // path walks; use the generic snapshot/overlay path there instead of
+    // failing the whole apply. (The snapshot path still moves the real icons
+    // via liveItems/liveParents and restores them on stop.)
     bool useLiveIconPath = ios26Detected || ios17Detected;
     ch_logf("[GRAVITY] Using iOS %d %s path.\n",
            iosMajor > 0 ? iosMajor : 0,

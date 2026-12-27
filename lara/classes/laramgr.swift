@@ -91,6 +91,7 @@ final class laramgr: ObservableObject {
     @Published var showrespring: Bool = false
     
     @Published var showLogs: Bool = false
+    @Published var appInBackground: Bool = false
     
     var sbProc: RemoteCall?
     var ytProc: RemoteCall?
@@ -424,9 +425,41 @@ final class laramgr: ObservableObject {
         print("[lifecycle] handleSceneBecameActive dsready=\(dsready) rcready=\(rcready) wasDs=\(wasDsReadyBeforeLifecycle) wasRc=\(wasRcReadyBeforeLifecycle) inFlight=\(lifecycleTeardownInFlight)")
         fflush(stdout)
         sceneIsActive = true
+        appInBackground = false
+        cy_resume_external_proc()
         if showrespring {
             showrespring = false
             logmsg("(respring) overlay cleared on foreground")
+        }
+        // Backgrounding preserves the kernel exploit, socket carrier and the
+        // SpringBoard RemoteCall worker.  Never rerun ds_run() just because
+        // the app came back to foreground: repeated full re-inits exhausted
+        // ANE/RemoteCall state and left the app/SpringBoard wedged (#94).
+        if dsready {
+            wasDsReadyBeforeLifecycle = false
+            if let proc = sbProc, rcready {
+                let pid = proc.pid
+                if pid > 0 && kill(pid, 0) != 0 && errno == ESRCH {
+                    logmsg("lifecycle foreground: SpringBoard pid \(pid) gone; reinitializing RemoteCall")
+                    rcready = false
+                    sbProc = nil
+                    cleanupQueue.async { [weak self] in
+                        cy_clear_external_proc()
+                        proc.destroy()
+                        DispatchQueue.main.async {
+                            guard let self, self.dsready, self.sceneIsActive else { return }
+                            self.rcinit(process: "SpringBoard", migbypass: false)
+                        }
+                    }
+                } else {
+                    logmsg("lifecycle foreground: preserving exploit and RemoteCall")
+                }
+            } else if wasRcReadyBeforeLifecycle {
+                wasRcReadyBeforeLifecycle = false
+                logmsg("lifecycle foreground: reinitializing RemoteCall only")
+                rcinit(process: "SpringBoard", migbypass: false)
+            }
+            return
         }
         maybeReinitAfterLifecycle()
     }

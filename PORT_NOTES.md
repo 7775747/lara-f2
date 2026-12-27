@@ -1682,3 +1682,15 @@ app).
   gates in added files.
 - Shared files (`TweaksView.swift`, `lara.swift`, `lara-Bridging-Header.h`,
   localization, `README.md`, `project.pbxproj`) unchanged.
+
+## v1.0.30 integration
+
+- Merged `port/cylinder` (commit `6883a8d`) into `main` for v1.0.30.
+- Added the **Tweaks → SpringBoard → Cylinder** hub link with the `mgr.dsready` readiness guard.
+- Wired Cylinder-Reborn credits into built-in **Settings → Credits** (`ryannair05`,
+  `rweichler`, script contributors `Beta382`, `JGTweaks`, `KnifeOfPi`, `Qaanol`,
+  `ViktorX11`, `cylgom`, `gertab`, `r_idn`, `supermamon`, and embedded Lua 5.5.1) plus the
+  MIT license notice text. License/notice files remain bundled in `lara.app`.
+- Limitation unchanged and stated in-app/README: live SpringBoard per-frame Lua animation is
+  not applied with current RemoteCall-only primitives; hook-point probing/visibility hook,
+  catalog, prefs, script viewer and in-app Lua preview are available.

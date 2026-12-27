@@ -23,6 +23,8 @@ struct TweaksView: View {
                         .disabled(!mgr.vfsready)
                     NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
                         .disabled(!mgr.rcready)
+                    NavigationLink("Cylinder", destination: CylinderTweaksView(mgr: mgr))
+                        .disabled(!mgr.dsready)
                 }
                 
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {

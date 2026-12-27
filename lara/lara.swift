@@ -475,8 +475,8 @@ struct lara: App {
         case .background:
             print("[lifecycle] scene background")
             fflush(stdout)
-            if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
             handlebg("background")
+            if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
 
         case .active:
             print("[lifecycle] scene active")
@@ -494,26 +494,33 @@ struct lara: App {
         print("[lifecycle] handlebg start reason=\(reason) dsrunning=\(mgr.dsrunning) dsready=\(mgr.dsready) rcready=\(mgr.rcready) inFlight=\(mgr.lifecycleTeardownInFlight)")
         fflush(stdout)
         mgr.sceneIsActive = false
-        // Ask iOS for extra execution time so cleanupQueue can finish
-        // destroying RemoteCall and restoring the socket carrier before the
-        // app is suspended. Without this, a >3s teardown could be frozen
-        // mid-cleanup and leave SpringBoard/lara wedged until reboot.
+        mgr.appInBackground = true
+        mgr.logmsg("lifecycle background (\(reason)): preserving exploit/RemoteCall; quiescing timers")
+        // Do NOT destroy the kernel exploit, socket carrier or RemoteCall
+        // worker on background.  We only wait for any in-flight Cyanide
+        // RemoteCall tick to finish and block new ticks so iOS cannot suspend
+        // the app in the middle of an exception handshake.  On foreground the
+        // same session resumes; ds_run() is never rerun.
         var bgTask = UIBackgroundTaskIdentifier.invalid
         bgTask = UIApplication.shared.beginBackgroundTask(
-            withName: "lara-lifecycle-teardown", expirationHandler: {
+            withName: "lara-lifecycle-quiesce", expirationHandler: {
                 if bgTask != .invalid {
                     UIApplication.shared.endBackgroundTask(bgTask)
                     bgTask = .invalid
                 }
             })
-        mgr.teardownForLifecycle(reason: reason, completion: {
-            if bgTask != .invalid {
-                UIApplication.shared.endBackgroundTask(bgTask)
-                bgTask = .invalid
-            }
-        }, reinitAfter: true, waitSeconds: 8.0)
-        print("[lifecycle] handlebg returned")
+        let sem = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            cy_quiesce_external_proc()
+            sem.signal()
+        }
+        let done = sem.wait(timeout: .now() + 8.0) == .success
+        print("[lifecycle] background quiesce done=\(done) reason=\(reason)")
         fflush(stdout)
+        if bgTask != .invalid {
+            UIApplication.shared.endBackgroundTask(bgTask)
+            bgTask = .invalid
+        }
     }
 
     private func endbgtask(_ task: inout UIBackgroundTaskIdentifier) {
