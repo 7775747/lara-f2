@@ -14,7 +14,7 @@ final class LaraRecipeStore: ObservableObject {
     @Published var error: String?
 
     private let directory: URL
-    private var classic = LaraRecipeIconTheme(name: "Cyanide Classic", images: [:])
+    private var classic = LaraRecipeIconTheme(name: "Cyanide 经典", images: [:])
     private(set) var example = ""
 
     var icons: LaraRecipeIconTheme { custom ?? classic }
@@ -43,7 +43,7 @@ final class LaraRecipeStore: ObservableObject {
         perform { example = String(decoding: try resource("LaraInk", "json"), as: UTF8.self) }
         perform {
             let images = try PropertyListDecoder().decode([String: Data].self, from: resource("Themes-iOS6", "plist"))
-            classic = LaraRecipeIconTheme(name: "Cyanide Classic", images: images)
+            classic = LaraRecipeIconTheme(name: "Cyanide 经典", images: images)
         }
         perform {
             if let prefs = try read("Options.plist") { base = try LaraIconOptions(plist: prefs) }
