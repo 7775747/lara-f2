@@ -82,7 +82,7 @@
 "Card updated. Respring now?" = "卡片已更新。现在注销吗？";
 "CC Background Blur" = "控制中心背景模糊";
 "CC Module Background" = "控制中心模块背景";
-"Changes take effect after restarting lara." = "更改将在重新启动 lara 后生效。";
+"Changes take effect after restarting lara." = "更改将在重新启动 Kelnel文件管理器 后生效。";
 "Charge Limit" = "充电上限";
 "Chmod" = "修改权限";
 "Choose Source File" = "选择源文件";
@@ -334,8 +334,8 @@
 "Hybrid" = "混合";
 "Icon Fixup" = "图标修复";
 "Icon Themer" = "图标主题工具";
-"Icons applied. Respring now. After reopening lara, initialize SBX again so the post-respring icon fixup can restore the original bundle files." = "图标已应用。现在注销。重新打开 lara 后，请再次初始化 SBX，以便注销后的图标修复功能还原原始应用包文件。";
-"If initialization fails after about 2 minutes, respring, relaunch Lara, and try again." = "如果约 2 分钟后仍未初始化成功，请注销（Respring）、重新启动 Lara 后再试。";
+"Icons applied. Respring now. After reopening lara, initialize SBX again so the post-respring icon fixup can restore the original bundle files." = "图标已应用。现在注销。重新打开 Kelnel文件管理器 后，请再次初始化 SBX，以便注销后的图标修复功能还原原始应用包文件。";
+"If initialization fails after about 2 minutes, respring, relaunch Lara, and try again." = "如果约 2 分钟后仍未初始化成功，请注销（Respring）、重新启动 Kelnel文件管理器 后再试。";
 "If keep alive is enabled, the app will continue running even if it is minimized." = "启用后台保活后，即使应用被最小化也会继续运行。";
 "Ignore Liquid Glass App Build Check" = "忽略液态玻璃应用版本检查";
 "Import .passthm / .zip File" = "导入 .passthm / .zip 文件";
@@ -402,7 +402,7 @@
 "KRW Stashed" = "KRW 已暂存";
 "Language" = "语言";
 "Language Changed" = "语言已更改";
-"lara" = "lara";
+"lara" = "Kelnel文件管理器";
 "lara-f2 fork maintainer" = "lara-f2 分支维护者";
 "LaraJIT" = "LaraJIT";
 "Large App" = "大型应用";
@@ -559,7 +559,7 @@
 "Rename is only supported in SBX mode." = "仅 SBX 模式支持重命名。";
 "Rename Unavailable" = "重命名不可用";
 "Renaming %@..." = "正在重命名 %@...";
-"Reopen lara after respring and initialize SBX so icon backups can be restored." = "注销后重新打开 lara 并初始化 SBX，以便还原图标备份。";
+"Reopen lara after respring and initialize SBX so icon backups can be restored." = "注销后重新打开 Kelnel文件管理器 并初始化 SBX，以便还原图标备份。";
 "Replace" = "替换";
 "Replace Failed" = "替换失败";
 "Replace is only supported in SBX mode." = "仅 SBX 模式支持替换。";
@@ -574,7 +574,7 @@
 "Respring Script, zipmgr, fixing Passcode Themes, and adding App Decryption" = "Respring 脚本、zipmgr、修复密码主题及添加应用解密";
 "Respring to see any changes" = "注销以查看更改";
 "Respring to see changes." = "注销以查看更改。";
-"Restart lara to apply the new language." = "重新启动 lara 后新语言才会生效。";
+"Restart lara to apply the new language." = "重新启动 Kelnel文件管理器 后新语言才会生效。";
 "Restore" = "还原";
 "Restore failed" = "还原失败";
 "Restore Original" = "还原原始内容";
@@ -711,7 +711,7 @@
 "URL:" = "URL：";
 "useless ass alert" = "无用的提示";
 "User Interface" = "用户界面";
-"Uses lara's respring helper." = "使用 lara 的 Respring 辅助功能。";
+"Uses lara's respring helper." = "使用 Kelnel文件管理器的 Respring 辅助功能。";
 "Uses SBX first and falls back to VFS for overwrite.\nGet card images [here](https://dynalist.io/d/ldKY6rbMR3LPnWz4fTvf_HCh)." = "优先使用 SBX，失败时回退到 VFS 进行覆盖。\n在[这里](https://dynalist.io/d/ldKY6rbMR3LPnWz4fTvf_HCh)获取卡片图片。";
 "UTType" = "UTType";
 "UUID" = "UUID";
@@ -727,7 +727,7 @@
 "Walking kernel process list" = "正在遍历内核进程列表";
 "Warning" = "警告";
 "Warning!" = "警告！";
-"Warning: If Lara exits while RemoteCall is active, SpringBoard may respring." = "警告：如果在 RemoteCall 活跃时退出 Lara，SpringBoard 可能会注销。";
+"Warning: If Lara exits while RemoteCall is active, SpringBoard may respring." = "警告：如果在 RemoteCall 活跃时退出 Kelnel文件管理器，SpringBoard 可能会注销。";
 "Welcome to" = "欢迎使用";
 "Whitelist" = "白名单";
 "Working..." = "正在处理...";
