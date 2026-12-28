@@ -8,8 +8,10 @@
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
 	</array>
+	<key>CFBundleGetInfoString</key>
+	<string>Kelnel文件管理器 · 作者：轻舟</string>
 	<key>CFBundleDisplayName</key>
-	<string>lara-f2</string>
+	<string>Kelnel文件管理器</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
