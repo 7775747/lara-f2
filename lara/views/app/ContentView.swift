@@ -33,7 +33,8 @@ struct ContentView: View {
                 DebugSection
                 InlineLogsSection
             }
-            .navigationTitle("lara")
+            .kelnelGlassList()
+            .navigationTitle("Kelnel文件管理器")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -76,7 +77,7 @@ struct ContentView: View {
     private var AlertsSection: some View {
         Section {
             if !mgr.hasOffsets {
-                PlainAlert(title: "No offsets found!", icon: "exclamationmark.triangle.fill", text: "Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets.")
+                PlainAlert(title: "还没找到偏移数据", icon: "exclamationmark.triangle.fill", text: "缺少内核缓存的偏移数据。先点「开始注入」，再点「下载内核缓存」。")
             }
         }
     }
@@ -103,7 +104,7 @@ struct ContentView: View {
                     Image(systemName: "xmark.circle")
                 }
             }) {
-                Button((mgr.dsattempted && mgr.dsfailed) ? "Retry Exploit" : "Run Exploit", action: {
+                Button((mgr.dsattempted && mgr.dsfailed) ? "重试注入" : "开始注入", action: {
                     offsets_init()
                     mgr.profileReady = lara_profile_ready()
                     mgr.run()
@@ -111,27 +112,27 @@ struct ContentView: View {
                 .disabled(mgr.dsready || mgr.dsrunning || isdebugged() || !mgr.profileReady)
             }
             if mgr.dsrunning {
-                Button("Cancel Exploit", role: .destructive) {
+                Button("取消注入", role: .destructive) {
                     mgr.cancelRun()
                 }
             }
             if !mgr.profileReady && !mgr.dsrunning && !mgr.dsready {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Unsupported device or iOS build: no signed profile available"))
+                    Text("这台设备或这个系统版本还没拿到签名配置")
                         .font(.footnote)
                         .foregroundColor(.red)
                     Text(String(format: "%@ / %@", String(cString: lara_profile_current_machine()), String(cString: lara_profile_current_build())))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                         .monospaced()
-                    Text(L("This exploit supports iOS 27.0–27.2.1 with a signed profile. Refresh the profile cache or use a supported build."))
+                    Text("当前注入支持 iOS 27.0–27.2.1，并且要有签名配置。先刷新配置缓存，或换到受支持的版本。")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Button(action: { fetchSignedProfile() }) {
                         if fetchingProfile {
-                            HStack { Text(L("Fetching Signed Profile...")); ProgressView() }
+                            HStack { Text("正在拉取签名配置…"); ProgressView() }
                         } else {
-                            Text(L("Fetch Signed Profile"))
+                            Text("拉取签名配置")
                         }
                     }
                     .disabled(fetchingProfile)
@@ -143,11 +144,11 @@ struct ContentView: View {
             }
             
             if mgr.mteSafeMode && mgr.dsready {
-                Text(L("MTE hardware detected: socket-carrier-only mode; ANE DMA disabled."))
+                Text("检测到 MTE 硬件：只走 socket 通道，ANE DMA 已停用。")
                     .font(.caption2)
                     .foregroundColor(.orange)
             } else if mgr.mteDegradedMode && mgr.dsready {
-                Text(L("MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable)."))
+                Text("MTE 硬件：socket 通道用不了，已改用 ANE 兜底（可能不稳）。")
                     .font(.caption2)
                     .foregroundColor(.orange)
             }
@@ -176,12 +177,12 @@ struct ContentView: View {
                 } label: {
                     if dlingkcache {
                         HStack {
-                            Text("Fetching Kernelcache...")
+                            Text("正在下载内核缓存…")
                             Spacer()
                             ProgressView()
                         }
                     } else {
-                        Text("Fetch Kernelcache")
+                        Text("下载内核缓存")
                     }
                 }
                 .disabled(dlingkcache || !mgr.dsready)
@@ -192,14 +193,14 @@ struct ContentView: View {
                             Image(systemName: "checkmark.circle")
                         } else if mgr.vfsrunning || mgr.sbxrunning {
                             HStack {
-                                Text("Running...")
+                                Text("运行中…")
                                 ProgressView()
                             }
                         } else if (mgr.vfsattempted && mgr.vfsfailed) || (mgr.sbxattempted && mgr.sbxfailed) {
                             Image(systemName: "xmark.circle")
                         }
                     }) {
-                        Button("Initialize System", action: {
+                        Button("初始化系统", action: {
                             mgr.vfsinit { _ in
                                 mgr.sbxescape()
                             }
@@ -214,7 +215,7 @@ struct ContentView: View {
                             Image(systemName: "checkmark.circle")
                         } else if mgr.vfsrunning {
                             HStack {
-                                Text("Running...")
+                                Text("运行中…")
                                 ProgressView()
                             }
                         } else if mgr.vfsattempted && mgr.vfsfailed {
@@ -222,11 +223,11 @@ struct ContentView: View {
                         }
                     }) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Button(L("Font Overwrite")) {
+                            Button("字体替换") {
                                 mgr.vfsinit()
                             }
                             .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || mgr.vfsready)
-                            Text(L("VFS only (skips sandbox escape)"))
+                            Text("只做文件层（跳过沙盒越狱）")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                         }
@@ -247,7 +248,7 @@ struct ContentView: View {
                             Image(systemName: "xmark.circle")
                         }
                     }) {
-                        Button("Initialize VFS", action: {
+                        Button("初始化文件层", action: {
                             mgr.vfsinit()
                         })
                         .disabled(!mgr.dsready || mgr.vfsready || mgr.vfsrunning || isdebugged())
@@ -261,14 +262,14 @@ struct ContentView: View {
                             Image(systemName: "checkmark.circle")
                         } else if mgr.sbxrunning {
                             HStack {
-                                Text("Running...")
+                                Text("运行中…")
                                 ProgressView()
                             }
                         } else if mgr.sbxattempted && mgr.sbxfailed {
                             Image(systemName: "xmark.circle")
                         }
                     }) {
-                        Button("Escape Sandbox", action: {
+                        Button("越出沙盒", action: {
                             mgr.sbxescape()
                         })
                         .disabled(!mgr.dsready || mgr.sbxready || mgr.sbxrunning || isdebugged())
@@ -276,10 +277,10 @@ struct ContentView: View {
                 }
             }
         } header: {
-            HeaderLabel(text: "Kernel Read Write", icon: "externaldrive")
+            HeaderLabel(text: "内核读写", icon: "externaldrive")
         } footer: {
             if isdebugged() {
-                Text("Not available while a debugger is attached.")
+                Text("挂着调试器时用不了。")
             }
         }
     }
@@ -294,14 +295,14 @@ struct ContentView: View {
                         Image(systemName: "checkmark.circle")
                     } else if mgr.rcrunning {
                         HStack {
-                            Text("Running...")
+                            Text("运行中…")
                             ProgressView()
                         }
                     } else if mgr.rcfailed {
                         Image(systemName: "xmark.circle")
                     }
                 }) {
-                    Button("Initalize RemoteCall", action: {
+                    Button("初始化远程调用", action: {
                         mgr.rcinit(process: "SpringBoard", migbypass: false) { success in
                             if success {
                                 mgr.logmsg("rc init succeeded!")
@@ -318,12 +319,12 @@ struct ContentView: View {
                 
                 // destroy remotecall
                 if mgr.rcready {
-                    Button("Destroy Remotecall", action: {
+                    Button("销毁远程调用", action: {
                         mgr.rcdestroy()
                     })
                 }
             } header: {
-                HeaderLabel(text: "RemoteCall", icon: "syringe")
+                HeaderLabel(text: "远程调用", icon: "syringe")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if let error = mgr.rcLastError ?? mgr.sbProc?.lastError {
@@ -331,17 +332,17 @@ struct ContentView: View {
                             .foregroundColor(.red)
                     }
                     if RemoteCall.isLiveContainerRuntime() && !RemoteCall.isLiveProcessRuntime() {
-                        Text("RemoteCall needs a PAC-enabled LiveContainer launch context. The main exploit may still work when RemoteCall is unavailable.")
+                        Text("远程调用需要 LiveContainer 的 PAC 启动环境；没有它时主注入一般还能跑。")
                     }
                     if isdebugged() {
-                        Text("Not available when a debugger is attached.")
+                        Text("挂着调试器时用不了。")
                     }
-                    Text("RemoteCall is relatively unstable and may not work properly.")
+                    Text("远程调用不太稳，偶尔会没反应。")
                     if isIOS16() {
-                        Text("iOS 16 tip: Open Control Center after tapping Initialize RemoteCall. This significantly improves the success rate and speed.")
+                        Text("iOS 16 提示：点完「初始化远程调用」后马上拉下控制中心，成功率和速度都会好很多。")
                             .fontWeight(.semibold)
                             .foregroundColor(.orange)
-                        Text("If initialization fails after about 2 minutes, respring, relaunch Lara, and try again.")
+                        Text("等了两分钟还没成功，就重启桌面、重新打开 Kelnel 再来一次。")
                             .fontWeight(.semibold)
                             .foregroundColor(.red)
                     }
@@ -353,17 +354,17 @@ struct ContentView: View {
     }
     
     private var ActionsSection: some View {
-        Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver")) {
-            Button("Respring", action: {
+        Section(header: HeaderLabel(text: "常用操作", icon: "wrench.and.screwdriver")) {
+            Button("重启桌面", action: {
                 mgr.respring()
             })
             
-            Button("Panic!", action: {
+            Button("强制恐慌重启（Panic）", action: {
                 mgr.panic()
             })
             
             if isdebugged() {
-                Button("Detach Debugger", action: {
+                Button("断开调试器", action: {
                     exit(0)
                 })
             }
@@ -421,17 +422,17 @@ struct ContentView: View {
                 }
                 .frame(height: 250)
                 
-                Button("Copy All") {
+                Button("全部复制") {
                     UIPasteboard.general.string = logger.logs.joined(separator: "\n\n")
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 }
                 
-                Button("Clear") {
+                Button("清空") {
                     logger.clear()
                 }
                 .foregroundColor(.red)
             } header: {
-                HeaderLabel(text: "Logs", icon: "terminal")
+                HeaderLabel(text: "运行日志", icon: "terminal")
             }
         }
     }
