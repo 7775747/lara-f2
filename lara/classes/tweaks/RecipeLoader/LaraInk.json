@@ -1,11 +1,11 @@
 {
   "version": 1,
   "id": "example.ink",
-  "name": "Ink",
+  "name": "水墨",
   "author": "LaraKit",
-  "summary": "Monochrome icons with a blue accent.",
+  "summary": "黑白图标加一点蓝色。",
   "params": [
-    "@param:switch|grayscale|Monochrome|true",
-    "@param:color|accent|Ink color|#4262DB"
+    "@param:switch|grayscale|照片变黑白|true",
+    "@param:color|accent|主色|#4262DB"
   ]
 }
