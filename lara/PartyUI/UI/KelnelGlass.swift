@@ -80,6 +80,21 @@ public struct KelnelGlassCard: ViewModifier {
     }
 }
 
+
+/// 只换底（不改明暗）：给已经自己控制深浅色的页面用。
+public struct KelnelGlassPage: ViewModifier {
+    public func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .background(KelnelGlassBackdrop())
+    }
+}
+
+public extension View {
+    /// 整页液态玻璃底，但沿用页面自己的深浅色设置。
+    func kelnelGlassPage() -> some View { modifier(KelnelGlassPage()) }
+}
+
 public extension View {
     /// 整页液态玻璃底。
     func kelnelGlassList() -> some View { modifier(KelnelGlassList()) }
