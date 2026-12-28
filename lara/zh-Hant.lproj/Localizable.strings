@@ -768,3 +768,8 @@
 "Emoji font overwrite refused for safety" = "為安全起見已拒絕覆寫 Emoji 字型";
 "Fetch Signed Profile" = "取得簽署設定檔";
 "Fetching Signed Profile..." = "正在取得簽署設定檔...";
+"Camera Tweaks" = "相機調整";
+"Animation Tweaks" = "動畫調整";
+"System Tweaks" = "系統調整";
+"Flag Flipper" = "功能開關";
+"Tweak Loader" = "調整載入器";

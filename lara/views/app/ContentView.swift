@@ -190,12 +190,20 @@ struct ContentView: View {
                             Image(systemName: "xmark.circle")
                         }
                     }) {
-                        Button("Initialize System", action: {
-                            mgr.vfsinit { _ in
-                                mgr.sbxescape()
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button("Initialize System", action: {
+                                mgr.vfsinit { _ in
+                                    mgr.sbxescape()
+                                }
+                            })
+                            .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready))
+                            // VFS-only path for A19 MTE devices / Font Overwrite:
+                            // avoids running sbx_escape when only file overwrite is needed.
+                            Button(L("Font Overwrite")) {
+                                mgr.vfsinit()
                             }
-                        })
-                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready))
+                            .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || mgr.vfsready)
+                        }
                     }
                 }
                 
