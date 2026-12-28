@@ -773,3 +773,4 @@
 "System Tweaks" = "System Tweaks";
 "Flag Flipper" = "Flag Flipper";
 "Tweak Loader" = "Tweak Loader";
+"VFS only (skips sandbox escape)" = "VFS only (skips sandbox escape)";

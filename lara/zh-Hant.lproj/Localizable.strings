@@ -773,3 +773,4 @@
 "System Tweaks" = "系統調整";
 "Flag Flipper" = "功能開關";
 "Tweak Loader" = "調整載入器";
+"VFS only (skips sandbox escape)" = "僅 VFS（略過沙盒逃逸）";
