@@ -776,3 +776,4 @@
 "VFS only (skips sandbox escape)" = "VFS only (skips sandbox escape)";
 "MTE hardware detected: socket-carrier-only mode; ANE DMA disabled." = "MTE hardware detected: socket-carrier-only mode; ANE DMA disabled.";
 "MTE hardware: socket carrier required (ANE fallback refused) — see log" = "MTE hardware: socket carrier required (ANE fallback refused) — see log";
+"MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable)." = "MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable).";

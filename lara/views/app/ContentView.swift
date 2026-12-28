@@ -146,6 +146,10 @@ struct ContentView: View {
                 Text(L("MTE hardware detected: socket-carrier-only mode; ANE DMA disabled."))
                     .font(.caption2)
                     .foregroundColor(.orange)
+            } else if mgr.mteDegradedMode && mgr.dsready {
+                Text(L("MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable)."))
+                    .font(.caption2)
+                    .foregroundColor(.orange)
             }
             if !mgr.hasOffsets {
                 Button {

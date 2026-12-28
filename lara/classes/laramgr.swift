@@ -106,6 +106,7 @@ final class laramgr: ObservableObject {
     @Published var appInBackground: Bool = false
     @Published var profileReady: Bool = false
     @Published var mteSafeMode: Bool = false
+    @Published var mteDegradedMode: Bool = false
     
     var sbProc: RemoteCall?
     var ytProc: RemoteCall?
@@ -208,8 +209,11 @@ final class laramgr: ObservableObject {
                     self.dsfailed = false
                     self.hasOffsets = true
                     self.mteSafeMode = ds_hw_mte_enabled() != 0 && ds_mte_carrier_only() != 0
+                    self.mteDegradedMode = ds_hw_mte_enabled() != 0 && ds_mte_degraded_mode() != 0
                     if self.mteSafeMode {
                         self.logmsg("MTE hardware detected: socket-carrier-only mode (ANE DMA disabled).")
+                    } else if self.mteDegradedMode {
+                        self.logmsg("MTE hardware detected: socket carrier unavailable; ANE fallback active (may be unstable).")
                     }
                     self.kernbase = ds_get_kernel_base()
                     self.kernslide = ds_get_kernel_slide()

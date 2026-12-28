@@ -776,3 +776,4 @@
 "VFS only (skips sandbox escape)" = "仅 VFS（跳过沙盒逃逸）";
 "MTE hardware detected: socket-carrier-only mode; ANE DMA disabled." = "检测到 MTE 硬件：仅使用套接字载体模式；已禁用 ANE DMA。";
 "MTE hardware: socket carrier required (ANE fallback refused) — see log" = "MTE 硬件：需要套接字载体（已拒绝 ANE 回退）— 请查看日志";
+"MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable)." = "MTE 硬件：套接字载体不可用；ANE 回退已启用（可能不稳定）。";
