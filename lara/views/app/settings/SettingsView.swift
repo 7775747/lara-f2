@@ -97,7 +97,7 @@ struct SettingsView: View {
                 
                 Section(header: HeaderLabel(text: "Language", icon: "globe"), footer: Text("Changes take effect after restarting lara.")) {
                     Picker("Language", selection: $appLanguage) {
-                        ForEach(AppLanguage.allCases) { lang in
+                        ForEach([AppLanguage.simplifiedChinese, AppLanguage.traditionalChinese]) { lang in
                             Text(lang.displayName).tag(lang.rawValue)
                         }
                     }
