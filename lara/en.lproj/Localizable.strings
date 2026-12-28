@@ -774,3 +774,4 @@
 "Flag Flipper" = "Flag Flipper";
 "Tweak Loader" = "Tweak Loader";
 "VFS only (skips sandbox escape)" = "VFS only (skips sandbox escape)";
+"MTE hardware detected: socket-carrier-only mode; ANE DMA disabled." = "MTE hardware detected: socket-carrier-only mode; ANE DMA disabled.";

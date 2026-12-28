@@ -774,3 +774,4 @@
 "Flag Flipper" = "功能開關";
 "Tweak Loader" = "調整載入器";
 "VFS only (skips sandbox escape)" = "僅 VFS（略過沙盒逃逸）";
+"MTE hardware detected: socket-carrier-only mode; ANE DMA disabled." = "偵測到 MTE 硬體：僅使用通訊端載體模式；已停用 ANE DMA。";

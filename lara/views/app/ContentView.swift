@@ -142,6 +142,11 @@ struct ContentView: View {
                     .foregroundColor(mgr.dsfailed ? .red : .secondary)
             }
             
+            if mgr.mteSafeMode && mgr.dsready {
+                Text(L("MTE hardware detected: socket-carrier-only mode; ANE DMA disabled."))
+                    .font(.caption2)
+                    .foregroundColor(.orange)
+            }
             if !mgr.hasOffsets {
                 Button {
                     guard !dlingkcache else { return }
