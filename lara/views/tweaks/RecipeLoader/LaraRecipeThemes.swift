@@ -7,10 +7,10 @@ struct LaraRecipeIcon: View {
     let id: String
     let size: CGFloat
     @State private var lifted = false
-    private static let titles = ["MobileSMS": "Messages", "mobilesafari": "Safari", "camera": "Camera",
-                                 "mobilemail": "Mail", "mobileslideshow": "Photos", "mobilecal": "Calendar",
-                                 "Preferences": "Settings", "mobilephone": "Phone", "mobiletimer": "Clock",
-                                 "mobilenotes": "Notes", "MobileAddressBook": "Contacts", "AppStore": "App Store"]
+    private static let titles = ["MobileSMS": "信息", "mobilesafari": "浏览器", "camera": "相机",
+                                 "mobilemail": "邮件", "mobileslideshow": "照片", "mobilecal": "日历",
+                                 "Preferences": "设置", "mobilephone": "电话", "mobiletimer": "时钟",
+                                 "mobilenotes": "备忘录", "MobileAddressBook": "通讯录", "AppStore": "应用商店"]
     var body: some View {
         let options = store.options
         let key = String(id.split(separator: ".").last ?? "")
@@ -48,7 +48,7 @@ struct LaraRecipePreview: View {
             HStack {
                 Label(store.icons.name, systemImage: "square.stack.3d.up.fill").font(.subheadline.bold()).lineLimit(1)
                 Spacer()
-                Text("In-app preview").font(.caption.weight(.medium))
+                Text("应用内预览").font(.caption.weight(.medium))
             }
             HStack(alignment: .top, spacing: 4) {
                 ForEach(store.icons.keys.prefix(count), id: \.self) { key in
@@ -88,41 +88,42 @@ struct LaraRecipeThemes: View {
                 Section {
                     Button {
                         if store.custom != nil { replacing = true } else { openFolder() }
-                    } label: { Label("Import icon folder", systemImage: "folder.badge.plus") }
-                    .confirmationDialog("Replace your imported theme?", isPresented: $replacing, titleVisibility: .visible) {
-                        Button("Choose replacement") { openFolder() }
+                    } label: { Label("导入图标文件夹", systemImage: "folder.badge.plus") }
+                    .confirmationDialog("替换已导入的主题？", isPresented: $replacing, titleVisibility: .visible) {
+                        Button("选新的文件夹") { openFolder() }
                     }
                     if store.custom != nil {
-                        Button("Restore Cyanide Classic", role: .destructive) { restoring = true }
-                            .confirmationDialog("Remove the imported theme?", isPresented: $restoring, titleVisibility: .visible) {
-                                Button("Restore", role: .destructive) { store.perform { try store.restoreClassic() } }
+                        Button("恢复 Cyanide 经典主题", role: .destructive) { restoring = true }
+                            .confirmationDialog("删掉已导入的主题？", isPresented: $restoring, titleVisibility: .visible) {
+                                Button("删掉并恢复", role: .destructive) { store.perform { try store.restoreClassic() } }
                             }
                     }
-                } footer: { Text("Choose a .theme folder or its IconBundles directory. Icons appear only in lara-f2.") }
+                } footer: { Text("选一个 .theme 文件夹，或者它里面的 IconBundles 目录；换好的图标只在本页预览里显示。") }
                 Section {
-                    Button { folder = false; importing = true } label: { Label("Import icon settings", systemImage: "square.and.arrow.down") }
+                    Button { folder = false; importing = true } label: { Label("导入图标设置", systemImage: "square.and.arrow.down") }
                     Button {
                         store.perform { file = LaraRecipeFile(try store.options.plist()); exporting = true }
-                    } label: { Label("Export icon settings", systemImage: "square.and.arrow.up") }
+                    } label: { Label("导出图标设置", systemImage: "square.and.arrow.up") }
                     if store.base != LaraIconOptions() {
-                        Button("Reset imported settings") { store.perform { try store.save(LaraIconOptions()) } }
+                        Button("重置导入的设置") { store.perform { try store.save(LaraIconOptions()) } }
                     }
-                } header: { Text("SnowBoard 2.0") }
-                  footer: { Text("Reads and writes radius, scale and label visibility in a separate plist. Enabled tweaks override imported values.") }
+                } header: { Text("SnowBoard 2.0 图标设置") }
+                  footer: { Text("单独读写圆角、缩放和是否显示名字；打开的脚本会盖掉这里导入的值。") }
             }
-            Section("\(icons.name) · \(keys.count) icons") {
-                if keys.isEmpty { Text("No matches for “\(search)”").foregroundStyle(.secondary) }
+            Section("\(icons.name) · \(keys.count) 个图标") {
+                if keys.isEmpty { Text("没找到「\(search)」").foregroundStyle(.secondary) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: count), spacing: 18) {
                     ForEach(keys, id: \.self) { key in
                         LaraRecipeIcon(store: store, id: key, size: min(54, CGFloat(300 / count) * 0.66))
-                            .contextMenu { Text(key); Button("Copy ID") { UIPasteboard.general.string = key } }
+                            .contextMenu { Text(key); Button("复制包名") { UIPasteboard.general.string = key } }
                     }
                 }.padding(.vertical, 10)
             }
         }
+        .kelnelGlassPage()
         .recipePresentation(store)
-        .navigationTitle("Themes")
-        .searchable(text: $search, prompt: "Bundle ID")
+        .navigationTitle("主题")
+        .searchable(text: $search, prompt: "应用包名")
         .fileImporter(isPresented: $importing, allowedContentTypes: folder ? [.folder] : [.propertyList]) { result in
             Task { await store.load(result, as: folder ? .theme : .options) }
         }
