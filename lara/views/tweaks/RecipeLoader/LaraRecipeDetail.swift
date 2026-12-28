@@ -14,19 +14,19 @@ struct LaraRecipeDetail: View {
             Form {
                 LaraRecipePreview(store: store).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Section {
-                    Toggle("Enabled", isOn: Binding(get: { entry.enabled }, set: { enabled in
+                    Toggle("打开", isOn: Binding(get: { entry.enabled }, set: { enabled in
                         store.perform { try store.update { $0.enable(id, enabled) } }
                     })).tint(store.tint)
-                } footer: { Text("\(entry.recipe.summary) By \(entry.recipe.author).") }
-                Section("Settings") {
+                } footer: { Text("\(entry.recipe.summary) 作者：\(entry.recipe.author)。") }
+                Section("参数") {
                     ForEach(entry.recipe.controls) { param in
                         let value = entry.value(param)
                         control(param, value)
                         if entry.enabled && store.output[param.id] != value {
-                            Label("Overridden by a later tweak", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                            Label("被后面的脚本盖掉了", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Button("Reset settings") { store.perform { try store.update { $0.reset(id) } } }
+                    Button("重置参数") { store.perform { try store.update { $0.reset(id) } } }
                 }
                 Section {
                     Button {
@@ -34,11 +34,11 @@ struct LaraRecipeDetail: View {
                             file = LaraRecipeFile(try entry.recipe.encoded())
                             exporting = true
                         }
-                    } label: { Label("Export source", systemImage: "square.and.arrow.up") }
+                    } label: { Label("导出源文件", systemImage: "square.and.arrow.up") }
                     if !entry.bundled {
-                        Button("Remove tweak", role: .destructive) { removing = true }
-                            .confirmationDialog("Remove this tweak and its settings?", isPresented: $removing, titleVisibility: .visible) {
-                                Button("Remove", role: .destructive) {
+                        Button("删掉这条脚本", role: .destructive) { removing = true }
+                            .confirmationDialog("删掉这条脚本和它的参数？", isPresented: $removing, titleVisibility: .visible) {
+                                Button("删掉", role: .destructive) {
                                     store.perform {
                                         try store.update { $0.remove(id) }
                                         dismiss()
@@ -46,7 +46,7 @@ struct LaraRecipeDetail: View {
                                 }
                             }
                     }
-                } footer: { Text("Recipe v1 · \(id)") }
+                } footer: { Text("脚本 v1 · \(id)") }
             }
             .navigationTitle(entry.recipe.name).navigationBarTitleDisplayMode(.inline)
             .recipePresentation(store)
@@ -86,27 +86,27 @@ struct LaraRecipeEditor: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Edit the example and give it a unique ID. New tweaks start disabled.").font(.subheadline).foregroundStyle(.secondary)
+                Text("照着这份示例改，给它起一个不重复的 ID。新加的脚本默认是关着的。").font(.subheadline).foregroundStyle(.secondary)
                 TextEditor(text: $source).font(.system(.footnote, design: .monospaced))
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .accessibilityLabel("Tweak JSON")
-                DisclosureGroup("Control reference") {
+                DisclosureGroup("参数写法") {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("@param:type|key|label|default").monospaced()
-                            Text("switch · dark, compact, hideLabels, grayscale, bounce (true or false)")
-                            Text("color · accent (#RRGGBB)")
-                            Text("slider · radius (0–30), scale (0.3–1.5), columns (2–6)")
+                            Text("开关 · dark、compact、hideLabels、grayscale、bounce（true 或 false）")
+                            Text("颜色 · accent（#RRGGBB）")
+                            Text("滑块 · radius（0–30）、scale（0.3–1.5）、columns（2–6）")
                         }.font(.footnote)
                     }.frame(maxHeight: 150)
                 }
                 if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             }.padding()
-            .navigationTitle("Write a tweak").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("写一条脚本").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button("添加") {
                         do {
                             try store.update { try $0.install(LaraRecipe(data: Data(source.utf8))) }
                             dismiss()
