@@ -34,8 +34,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .system: return L("System Default")
         case .english: return "English"
-        case .simplifiedChinese: return "简体中文 (Simplified Chinese)"
-        case .traditionalChinese: return "繁體中文 (Traditional Chinese)"
+        case .simplifiedChinese: return "中文"
+        case .traditionalChinese: return "粤语"
         }
     }
 
