@@ -28,10 +28,10 @@ struct LaraTweakLoaderView: View {
                 NavigationLink {
                     LaraRecipeThemes(store: store)
                 } label: {
-                    Label("Themes & icon settings", systemImage: "square.grid.2x2.fill")
+                    Label("主题与图标设置", systemImage: "square.grid.2x2.fill")
                 }
             }
-            if filtered.isEmpty { Text("No matches for “\(search)”").foregroundStyle(.secondary) }
+            if filtered.isEmpty { Text("没找到「\(search)」").foregroundStyle(.secondary) }
             ForEach([true, false], id: \.self) { bundled in
                 let group = filtered.filter { $0.bundled == bundled }
                 if !group.isEmpty {
@@ -50,29 +50,30 @@ struct LaraTweakLoaderView: View {
                         }
                     } header: {
                         HStack {
-                            Text(bundled ? "Built-in" : "Imported")
+                            Text(bundled ? "内置" : "导入的")
                             Spacer()
-                            Text("\(group.filter(\.enabled).count) of \(group.count) active")
+                            Text("已开 \(group.filter(\.enabled).count) / 共 \(group.count) 个")
                         }
                     }
                 }
             }
             Section {
-                Button { importing = true } label: { Label("Import tweak", systemImage: "square.and.arrow.down") }
-                Button { writing = true } label: { Label("Write a tweak", systemImage: "chevron.left.forwardslash.chevron.right") }
+                Button { importing = true } label: { Label("导入脚本", systemImage: "square.and.arrow.down") }
+                Button { writing = true } label: { Label("写一条脚本", systemImage: "chevron.left.forwardslash.chevron.right") }
             } footer: {
-                Text("Recipes affect this loader and its preview only. Later enabled recipes override earlier settings.")
+                Text("这些脚本只影响刚才上面那个预览；后打开的脚本会盖掉先打开的设置。")
             }
         }
+        .kelnelGlassPage()
         .recipePresentation(store)
         .navigationTitle("Tweak Loader")
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Name or author")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "名字或作者")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
-                    Button { importing = true } label: { Label("Import tweak", systemImage: "square.and.arrow.down") }
-                    Button { writing = true } label: { Label("Write a tweak", systemImage: "chevron.left.forwardslash.chevron.right") }
-                } label: { Label("Add tweak", systemImage: "plus") }
+                    Button { importing = true } label: { Label("导入脚本", systemImage: "square.and.arrow.down") }
+                    Button { writing = true } label: { Label("写一条脚本", systemImage: "chevron.left.forwardslash.chevron.right") }
+                } label: { Label("加一条脚本", systemImage: "plus") }
             }
         }
         .sheet(isPresented: $writing) { LaraRecipeEditor(store: store, source: store.example) }
@@ -138,14 +139,14 @@ private struct LaraRecipePresentation: ViewModifier {
             .disabled(store.busy)
             .overlay {
                 if store.busy {
-                    ProgressView("Importing…").padding(24)
+                    ProgressView("正在导入…").padding(24)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
                 }
             }
-            .alert("Tweak Loader", isPresented: Binding(
+            .alert("调整加载器", isPresented: Binding(
                 get: { store.error != nil }, set: { _ in store.error = nil }
             )) {
-                Button("OK", role: .cancel) {}
+                Button("好", role: .cancel) {}
             } message: { Text(store.error ?? "") }
     }
 }
