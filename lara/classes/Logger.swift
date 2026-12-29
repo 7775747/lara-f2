@@ -307,9 +307,13 @@ class Logger: ObservableObject {
         logfileurl = url
         
         if FileManager.default.fileExists(atPath: url.path) {
-            // 启动时把上一次的日志留档：lara.prev.log（崩溃/重启后还能看上一场）
-            let prev = docs.appendingPathComponent("lara.prev.log")
-            try? FileManager.default.removeItem(at: prev)
+            // 启动时轮转：lara.log -> prev -> prev2 -> prev3（留 3 份，崩溃后能回看）
+            let prev  = docs.appendingPathComponent("lara.prev.log")
+            let prev2 = docs.appendingPathComponent("lara.prev2.log")
+            let prev3 = docs.appendingPathComponent("lara.prev3.log")
+            try? FileManager.default.removeItem(at: prev3)
+            if FileManager.default.fileExists(atPath: prev2.path) { try? FileManager.default.moveItem(at: prev2, to: prev3) }
+            if FileManager.default.fileExists(atPath: prev.path)  { try? FileManager.default.moveItem(at: prev,  to: prev2) }
             try? FileManager.default.moveItem(at: url, to: prev)
         }
         
