@@ -427,6 +427,11 @@ struct QZHomeView: View {
                         .foregroundColor(QZ.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Text("要在《和平精英》对局里点：大厅里世界还没立起来，读不到（会报 rc=-6）。")
+                    .font(.system(size: 10))
+                    .foregroundColor(QZ.faint)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if !probeMsg.isEmpty {
@@ -665,7 +670,7 @@ struct QZHomeView: View {
         guard gamePid > 0, gamePmap != 0, gameBase != 0 else { tryMsg = "先读游戏内存自检"; return }
         if probeBusy { return }
         probeBusy = true
-        tryMsg = "正在拿小糊涂的偏移试读…"
+        tryMsg = "试偏移中…（对局里才有数据，大厅读不到）"
         let pid = gamePid
         let pmap = gamePmap
         let base = gameBase
@@ -674,7 +679,13 @@ struct QZHomeView: View {
             let rc = Int(qz_try_ds_offsets(UInt32(pid), pmap, base))
             qz_krw_verbose(1)
             DispatchQueue.main.async {
-                tryMsg = rc == 0 ? "试完：详细数字看「运行日志」里的 [try] 行" : "试偏移失败 rc=\(rc)"
+                if rc == 0 {
+                    tryMsg = "试完：详细数字看「运行日志」里的 [try] 行"
+                } else if rc == -2 || rc == -3 {
+                    tryMsg = "读不到（rc=\(rc)）：多半在大厅。进对局再点一次。"
+                } else {
+                    tryMsg = "试偏移失败 rc=\(rc)"
+                }
                 probeBusy = false
             }
         }
