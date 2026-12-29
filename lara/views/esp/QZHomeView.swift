@@ -1345,6 +1345,9 @@ struct QZHomeView: View {
         if probeBusy { return }
         probeBusy = true
         w2sMsg = "正在算屏幕坐标（WorldToScreen）…"
+        let sb = UIScreen.main.bounds
+        let sscale = UIScreen.main.scale
+        qz_set_screen(Double(max(sb.width, sb.height) * sscale), Double(min(sb.width, sb.height) * sscale))
         let pid = gamePid
         let pmap = gamePmap
         let base = gameBase
