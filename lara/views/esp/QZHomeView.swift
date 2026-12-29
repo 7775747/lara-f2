@@ -32,6 +32,7 @@ struct QZHomeView: View {
     @State private var objMsg: String = ""
     @State private var plMsg: String = ""
     @State private var fdMsg: String = ""
+    @State private var acMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -496,6 +497,21 @@ struct QZHomeView: View {
                         .foregroundColor(QZ.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Button {
+                    tryActors()
+                } label: {
+                    Text("扫 Actor 名单")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.violet))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !acMsg.isEmpty {
+                    Text(acMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -848,6 +864,28 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 fdMsg = rc == 0 ? "套完：看「运行日志」的 [fd] 行" : "试字段失败 rc=\(rc)"
+                probeBusy = false
+            }
+        }
+    }
+
+    private func tryActors() {
+        guard mgr.dsready else { acMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { acMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        acMsg = "正在扫 Actor 名单（126 条）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_try_actors(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                acMsg = rc == 0 ? "扫完：看「运行日志」的 [ac] 行（找 Player 字样）" : "扫名单失败 rc=\(rc)"
                 probeBusy = false
             }
         }
