@@ -4,6 +4,8 @@
 //
 
 import SwiftUI
+import UIKit
+import Combine
 
 struct QZRootView: View {
     @EnvironmentObject private var mgr: laramgr
@@ -44,168 +46,601 @@ struct QZRootView: View {
 }
 
 #if CHEAT_MODE
+
+// MARK: - 盒子
+
+struct QZBox: Identifiable {
+    let id: UInt64
+    let rect: CGRect
+    let name: String
+    let hp: Double
+    let hpMax: Double
+    let dist: Double
+    let enemy: Bool
+    let isSelf: Bool
+    let team: Int32
+}
+
+// MARK: - 引擎（待命 → 自动接游戏 → 定时扫描 → 解析 → 发盒子）
+
+final class QZCheatEngine: ObservableObject {
+    enum Phase { case idle, injecting, armed, running }
+
+    @Published var phase: Phase = .idle
+    @Published var status = "点「一键开启」"
+    @Published var detail = "先注入内核；没开游戏也会先待命"
+    @Published var hits: [QZBox] = []
+    @Published var screenW: Double = 2622
+    @Published var screenH: Double = 1206
+    @Published var gamePid: Int32 = 0
+    @Published var carrier = "—"
+    @Published var hitCount = 0
+    @Published var lastNote = ""
+
+    struct OneInfo {
+        var name = ""
+        var hp: Double = 0
+        var hpMax: Double = 0
+        var team: Int32 = -1
+        var dist: Double = 0
+        var isSelf = false
+        var state: Int32 = 0
+    }
+
+    private let queue = DispatchQueue(label: "qz.cheat", qos: .userInitiated)
+    private var timer: DispatchSourceTimer?
+    private var pid: Int32 = 0
+    private var pmap: UInt64 = 0
+    private var base: UInt64 = 0
+    private var busy = false
+    private var lastScan: TimeInterval = 0
+    private var kernelReady = false
+
+    // MARK: 控制（主线程调用）
+
+    func start() {
+        guard phase == .idle else { return }
+        let ud = UserDefaults.standard
+        let autoWait = ud.object(forKey: "qcAutoWait") == nil ? true : ud.bool(forKey: "qcAutoWait")
+        if !autoWait && !QZCheatEngine.gameRunning() {
+            status = "没看到和平精英"
+            detail = "设置里「没开游戏先待命」关着；先把游戏开起来再点"
+            return
+        }
+        status = "启动中…"
+        if laramgr.shared.dsready {
+            kernelReady = true
+            arm()
+        } else {
+            phase = .injecting
+            status = "注入内核中…"
+            detail = "ANE 通道进内核，完了自动待命"
+            laramgr.shared.run()
+        }
+    }
+
+    func onKernelReady() {
+        kernelReady = true
+        if phase == .injecting { arm() }
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+        phase = .idle
+        status = "已停止"
+        detail = "再点「一键开启」重新待命"
+        hits = []
+        hitCount = 0
+        qzAutoMode = false
+    }
+
+    // MARK: 待命
+
+    private func arm() {
+        phase = .armed
+        status = "已注入 · 待命中"
+        detail = "现在去开和平精英，进游戏自动出框"
+        let ud = UserDefaults.standard
+        let keep = ud.object(forKey: "qcKeepAlive") == nil ? true : ud.bool(forKey: "qcKeepAlive")
+        if keep {
+            qzAutoMode = true
+            if !kaenabled { toggleka() }
+        } else {
+            qzAutoMode = false
+        }
+        carrier = laramgr.shared.mteSafeMode ? "socket 载体" : (laramgr.shared.mteDegradedMode ? "ANE 直读" : "—")
+        lastNote = ""
+        startTimer()
+    }
+
+    private func startTimer() {
+        timer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 0.3, repeating: 1.0)
+        t.setEventHandler { [weak self] in self?.tick() }
+        t.resume()
+        timer = t
+    }
+
+    // MARK: 每秒 tick
+
+    private func tick() {
+        if !kernelReady || phase == .idle || phase == .injecting { return }
+        let ud = UserDefaults.standard
+        let raw = ud.object(forKey: "qcInterval") == nil ? 2.0 : ud.double(forKey: "qcInterval")
+        let interval = max(1.0, min(5.0, raw))
+        let now = Date().timeIntervalSince1970
+        if phase == .running && now - lastScan < interval { return }
+        if busy { return }
+        busy = true
+        defer { busy = false }
+
+        // 找游戏进程：先系统进程表（零内核读），表空就内核 allproc 兜底
+        var gpid: Int32 = 0
+        let list = qzListProcesses()
+        if let hit = list.first(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) {
+            gpid = hit.pid
+        } else if list.isEmpty {
+            var buf = [CChar](repeating: 0, count: 64)
+            var p: Int32 = 0
+            qz_krw_verbose(0)
+            let found = qz_find_game_proc(&p, &buf, Int32(buf.count))
+            qz_krw_verbose(1)
+            if found == 1 && p > 0 { gpid = p }
+        }
+
+        if gpid == 0 {
+            if pid != 0 { resetGame() }
+            DispatchQueue.main.async {
+                if self.phase == .running {
+                    self.phase = .armed
+                    self.status = "游戏关掉了 · 继续待命"
+                    self.detail = "再开和平精英，自动接上"
+                }
+                self.hits = []
+                self.hitCount = 0
+            }
+            return
+        }
+
+        // 新进程 / 首次 → 挂接 + 读基址
+        if gpid != pid || pmap == 0 || base == 0 {
+            var pm: UInt64 = 0
+            qz_krw_verbose(0)
+            let rc1 = Int(krw_pid_pmap(UInt32(gpid), &pm))
+            qz_krw_verbose(1)
+            guard rc1 == 0, pm != 0 else {
+                DispatchQueue.main.async { self.detail = "挂接失败 rc=\(rc1)，下一秒重试" }
+                return
+            }
+            var b: UInt64 = 0
+            var sz: UInt64 = 0
+            qz_krw_verbose(0)
+            let rc2 = Int(qz_find_main_image(UInt32(gpid), pm, &b, &sz))
+            qz_krw_verbose(1)
+            guard rc2 == 1, b != 0 else {
+                DispatchQueue.main.async { self.detail = "读基址失败 rc=\(rc2)，下一秒重试" }
+                return
+            }
+            pid = gpid
+            pmap = pm
+            base = b
+            let notify = ud.object(forKey: "qcNotify") == nil ? true : ud.bool(forKey: "qcNotify")
+            DispatchQueue.main.async {
+                self.gamePid = gpid
+                self.phase = .running
+                self.status = "运行中 · 已接上"
+                self.detail = "PID \(gpid) · 每 \(Int(interval)) 秒扫一次"
+                if notify { QZNotifier.shared.send("已接上和平精英，开始出框", title: "轻舟一键外挂") }
+            }
+        }
+
+        // 屏幕像素尺寸要在主线程取
+        var scw = 0.0, sch = 0.0
+        DispatchQueue.main.sync {
+            let sb = UIScreen.main.bounds
+            let ss = UIScreen.main.scale
+            scw = Double(max(sb.width, sb.height) * ss)
+            sch = Double(min(sb.width, sb.height) * ss)
+        }
+        qz_set_screen(scw, sch)
+
+        qz_krw_verbose(0)
+        qz_krw_silent(1)
+        let rc = qz_one_shot(UInt32(pid), pmap, base)
+        if rc == 0 { _ = qz_probe_w2s(UInt32(pid), pmap, base) }
+        qz_krw_silent(0)
+        qz_krw_verbose(1)
+        lastScan = Date().timeIntervalSince1970
+
+        let lines = QZCheatEngine.tailLines(bytes: 96 * 1024)
+        let parsed = QZCheatEngine.parse(lines: lines, screenW: scw, screenH: sch)
+        DispatchQueue.main.async {
+            self.screenW = scw
+            self.screenH = sch
+            self.hits = parsed.boxes
+            self.hitCount = parsed.boxes.count
+            self.lastNote = parsed.note
+        }
+    }
+
+    private func resetGame() {
+        pid = 0
+        pmap = 0
+        base = 0
+        DispatchQueue.main.async { self.gamePid = 0 }
+    }
+
+    // MARK: 解析
+
+    static func gameRunning() -> Bool {
+        let list = qzListProcesses()
+        if list.contains(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) { return true }
+        if list.isEmpty, laramgr.shared.dsready {
+            var buf = [CChar](repeating: 0, count: 64)
+            var p: Int32 = 0
+            qz_krw_verbose(0)
+            let hit = qz_find_game_proc(&p, &buf, Int32(buf.count))
+            qz_krw_verbose(1)
+            return hit == 1 && p > 0
+        }
+        return false
+    }
+
+    static func tailLines(bytes: UInt64) -> [String] {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = docs.appendingPathComponent("lara.log")
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? fh.close() }
+        let size = (try? fh.seekToEnd()) ?? 0
+        let start = size > bytes ? size - bytes : 0
+        try? fh.seek(toOffset: start)
+        let data = (try? fh.readToEnd()) ?? Data()
+        guard let text = String(data: data, encoding: .utf8) else { return [] }
+        return text.split(separator: "\n").map(String.init)
+    }
+
+    static func hexAddr(_ line: String) -> UInt64? {
+        guard let r = line.range(of: " 0x") else { return nil }
+        let rest = line[r.upperBound...]
+        let digits = rest.prefix(16).prefix { $0.isHexDigit }
+        guard digits.count >= 6 else { return nil }
+        return UInt64(digits, radix: 16)
+    }
+
+    static func token(_ line: String, key: String, enders: String = " ") -> String? {
+        guard let r = line.range(of: key) else { return nil }
+        let rest = line[r.upperBound...]
+        let stop = rest.firstIndex(where: { $0 == " " || $0 == ")" || enders.contains($0) }) ?? rest.endIndex
+        return String(rest[..<stop])
+    }
+
+    static func parse(lines all: [String], screenW: Double, screenH: Double) -> (boxes: [QZBox], note: String) {
+        // 只取最近一次扫描块：最后一个 [one] === 一键扫描 === 之后
+        var start = 0
+        for i in all.indices where all[i].hasPrefix("[one] === 一键扫描 ===") { start = i }
+        let lines = all.count > start ? Array(all[start...]) : []
+
+        var infos: [UInt64: OneInfo] = [:]
+        var selfTeam: Int32 = -1
+        var total = 0
+        var w2s: [(UInt64, Double, CGPoint)] = []
+
+        for line in lines {
+            if line.hasPrefix("[one] 人["), let addr = hexAddr(line) {
+                var info = OneInfo()
+                info.isSelf = line.contains("[我]")
+                if let r = line.range(of: "名="), let e = line.range(of: " HP=", range: r.upperBound..<line.endIndex) {
+                    info.name = String(line[r.upperBound..<e.lowerBound])
+                }
+                if let hp = token(line, key: "HP=") {
+                    let parts = hp.split(separator: "/")
+                    if parts.count == 2 {
+                        info.hp = Double(parts[0]) ?? 0
+                        info.hpMax = Double(parts[1]) ?? 0
+                    }
+                }
+                if let t = token(line, key: "队ID=") { info.team = Int32(t) ?? -1 }
+                if let d = token(line, key: "距=", enders: "m") { info.dist = Double(d) ?? 0 }
+                if let s = token(line, key: "态=") { info.state = Int32(s) ?? 0 }
+                infos[addr] = info
+                total += 1
+                if info.isSelf { selfTeam = info.team }
+            } else if line.hasPrefix("[w2s] 人["), line.contains("屏幕内"), let addr = hexAddr(line) {
+                guard let r = line.range(of: "屏=(") else { continue }
+                let rest = line[r.upperBound...]
+                guard let close = rest.firstIndex(of: ")") else { continue }
+                let parts = rest[..<close].split(separator: ",")
+                guard parts.count == 2,
+                      let x = Double(parts[0].trimmingCharacters(in: .whitespaces)),
+                      let y = Double(parts[1].trimmingCharacters(in: .whitespaces)) else { continue }
+                if x < 0 || y < 0 || x > screenW || y > screenH { continue }
+                let dist = Double(token(line, key: "距=", enders: "m") ?? "") ?? 0
+                w2s.append((addr, dist, CGPoint(x: x, y: y)))
+            }
+        }
+
+        var boxes: [QZBox] = []
+        boxes.reserveCapacity(w2s.count)
+        for (addr, dist, pt) in w2s {
+            let info = infos[addr] ?? OneInfo()
+            let d = info.dist > 0 ? info.dist : dist
+            let h = max(60.0, min(240.0, 6000.0 / max(d, 8.0)))
+            let w = max(30.0, h * 0.45)
+            let rect = CGRect(x: pt.x - w / 2, y: pt.y - h, width: w, height: h)
+            let enemy = !info.isSelf && (selfTeam < 0 || info.team != selfTeam)
+            boxes.append(QZBox(id: addr, rect: rect, name: info.name,
+                               hp: info.hp, hpMax: info.hpMax, dist: d,
+                               enemy: enemy, isSelf: info.isSelf, team: info.team))
+        }
+        boxes.sort { $0.dist < $1.dist }
+        let note = "扫到 \(total) 人 · 屏内 \(boxes.count) 人"
+        return (boxes, note)
+    }
+}
+
+// MARK: - 主界面
+
 struct QZCheatView: View {
     @EnvironmentObject private var mgr: laramgr
-    @State private var status = "点「一键开启」"
-    @State private var busy = false
-    @State private var waitKernel = false
-    @State private var lines: [String] = []
-    @State private var boxes: [CGRect] = []
-    @State private var screenSize = CGSize(width: 2622, height: 1206)
+    @StateObject private var eng = QZCheatEngine()
+    @State private var showSettings = false
+
+    @AppStorage("qcShowPreview") private var showPreview = true
+    @AppStorage("qcShowName") private var showName = true
+    @AppStorage("qcShowHP") private var showHP = true
+    @AppStorage("qcShowDist") private var showDist = true
+    @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
+    @AppStorage("qcMaxDist") private var maxDist = 0.0
+
+    private var shown: [QZBox] {
+        eng.hits.filter { b in
+            if onlyEnemy && !b.enemy { return false }
+            if maxDist > 0 && b.dist > maxDist { return false }
+            return true
+        }
+    }
 
     var body: some View {
         ZStack {
             QZBackground()
             ScrollView {
-                VStack(spacing: 12) {
-                    Text("轻舟一键")
-                        .font(.system(size: 30, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("和平精英 · 一键")
-                        .font(.system(size: 12))
-                        .foregroundColor(QZ.dim)
-
-                    Button {
-                        oneTap()
-                    } label: {
-                        Text(busy ? "正在读…" : "一键开启")
-                            .font(.system(size: 20, weight: .heavy))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                    }
-                    .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
-                    .disabled(busy)
-
-                    Text(status)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(QZ.dim)
-
-                    if !boxes.isEmpty {
-                        GeometryReader { geo in
-                            let s = min(geo.size.width / screenSize.width, geo.size.height / screenSize.height)
-                            ZStack(alignment: .topLeading) {
-                                Rectangle().strokeBorder(QZ.neon.opacity(0.5), lineWidth: 1)
-                                ForEach(0..<boxes.count, id: \.self) { i in
-                                    let b = boxes[i]
-                                    Rectangle().stroke(QZ.neon, lineWidth: 2)
-                                        .frame(width: b.width * s, height: b.height * s)
-                                        .offset(x: b.minX * s, y: b.minY * s)
-                                }
-                            }
-                        }
-                        .aspectRatio(screenSize.width / screenSize.height, contentMode: .fit)
-                    }
-
-                    if !lines.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(0..<lines.count, id: \.self) { i in
-                                Text(lines[i])
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(QZ.dim)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
+                VStack(spacing: 14) {
+                    topBar
+                    statusCard
+                    mainButton
+                    if showPreview { previewCard }
+                    if !eng.lastNote.isEmpty { noteCard }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 30)
             }
         }
+        .sheet(isPresented: $showSettings) { QZCheatSettingsView(eng: eng) }
         .onChange(of: mgr.dsready) { ok in
-            if ok && waitKernel {
-                waitKernel = false
-                oneTap()
+            if ok { eng.onKernelReady() }
+        }
+        .onAppear { QZNotifier.shared.setup() }
+    }
+
+    // 顶栏
+    private var topBar: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("轻舟一键外挂")
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                Text("和平精英 · 点一次就行")
+                    .font(.system(size: 11))
+                    .foregroundColor(QZ.dim)
+            }
+            Spacer()
+            Button { showSettings = true } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "gearshape.fill").font(.system(size: 13, weight: .semibold))
+                    Text("设置").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(QZ.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
             }
         }
     }
 
-    private func parsePoint(_ line: String) -> CGPoint? {
-        guard let r = line.range(of: "屏=(") else { return nil }
-        let rest = line[r.upperBound...]
-        guard let close = rest.firstIndex(of: ")") else { return nil }
-        let parts = rest[..<close].split(separator: ",")
-        if parts.count == 2,
-           let x = Double(parts[0].trimmingCharacters(in: .whitespaces)),
-           let y = Double(parts[1].trimmingCharacters(in: .whitespaces)) {
-            return CGPoint(x: x, y: y)
-        }
-        return nil
-    }
-
-    private func oneTap() {
-        if busy { return }
-        if !mgr.dsready {
-            busy = true
-            waitKernel = true
-            status = "启动内核…（完了自动接着走）"
-            mgr.run()
-            busy = false
-            return
-        }
-        busy = true
-        status = "找进程 → 挂接 → 读基址 → 扫描…"
-        DispatchQueue.global(qos: .userInitiated).async {
-            var pid: Int32 = 0
-            let list = qzListProcesses()
-            if let e = list.first(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) { pid = e.pid }
-            if pid == 0 {
-                var buf = [CChar](repeating: 0, count: 64)
-                var p: Int32 = 0
-                qz_krw_verbose(0)
-                let hit = qz_find_game_proc(&p, &buf, Int32(buf.count))
-                qz_krw_verbose(1)
-                if hit == 1 && p > 0 { pid = p }
-            }
-            if pid == 0 {
-                DispatchQueue.main.async { status = "没找到和平精英进程"; busy = false }
-                return
-            }
-            var pmap: UInt64 = 0
-            qz_krw_verbose(0)
-            let rc1 = Int(krw_pid_pmap(UInt32(pid), &pmap))
-            qz_krw_verbose(1)
-            if rc1 != 0 || pmap == 0 {
-                DispatchQueue.main.async { status = "挂接失败 rc=\(rc1)"; busy = false }
-                return
-            }
-            var base: UInt64 = 0
-            var sz: UInt64 = 0
-            qz_krw_verbose(0)
-            let rc2 = Int(qz_find_main_image(UInt32(pid), pmap, &base, &sz))
-            qz_krw_verbose(1)
-            if rc2 != 1 || base == 0 {
-                DispatchQueue.main.async { status = "读基址失败 rc=\(rc2)"; busy = false }
-                return
-            }
-            let sb = UIScreen.main.bounds
-            let ss = UIScreen.main.scale
-            let w = Double(max(sb.width, sb.height) * ss)
-            let h = Double(min(sb.width, sb.height) * ss)
-            qz_set_screen(w, h)
-            qz_krw_verbose(0)
-            qz_krw_silent(1)
-            _ = qz_one_shot(UInt32(pid), pmap, base)
-            _ = qz_probe_w2s(UInt32(pid), pmap, base)
-            qz_krw_silent(0)
-            qz_krw_verbose(1)
-            let all = globallogger.allLogText()
-            let ls = all.split(separator: "\n").map(String.init)
-            let show = ls.filter { $0.hasPrefix("[one]") || $0.hasPrefix("[w2s]") }
-            let recent = Array(show.suffix(40))
-            var bxs: [CGRect] = []
-            for line in recent where line.hasPrefix("[w2s] 人[") {
-                if let p = self.parsePoint(line) {
-                    bxs.append(CGRect(x: p.x - 40, y: p.y - 170, width: 80, height: 170))
+    // 状态卡
+    private var statusCard: some View {
+        QZPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(eng.status)
+                    .font(.system(size: 21, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                Text(eng.detail)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(QZ.dim)
+                HStack(spacing: 8) {
+                    chip("内核", mgr.dsready ? "就绪" : "没注入", mgr.dsready ? QZ.neon : QZ.faint)
+                    chip("载体", eng.carrier, eng.carrier == "socket 载体" ? QZ.neon : (eng.carrier == "ANE 直读" ? QZ.amber : QZ.faint))
+                    chip("进程", eng.gamePid > 0 ? "PID \(eng.gamePid)" : "—", QZ.cyan)
+                    chip("屏内", "\(eng.hitCount)", QZ.violet)
                 }
             }
-            DispatchQueue.main.async {
-                lines = recent
-                boxes = bxs
-                screenSize = CGSize(width: w, height: h)
-                status = "完成：\(bxs.count) 个屏幕内"
-                busy = false
-                QZNotifier.shared.send("一键完成：\(bxs.count) 个屏幕内")
+        }
+    }
+
+    private func chip(_ k: String, _ v: String, _ c: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(k).font(.system(size: 9)).foregroundColor(QZ.faint)
+            Text(v).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(c)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+    }
+
+    // 主按钮
+    private var mainButton: some View {
+        Group {
+            if eng.phase == .armed || eng.phase == .running {
+                Button { eng.stop() } label: {
+                    Text("停止外挂").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.danger))
+            } else if eng.phase == .injecting {
+                Button { } label: {
+                    Text("注入内核中…").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.faint))
+                .disabled(true)
+            } else {
+                Button { eng.start() } label: {
+                    Text("一键开启").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
             }
+        }
+    }
+
+    // 屏内预览
+    private var previewCard: some View {
+        QZPanel("屏内预览", icon: "viewfinder", tint: QZ.cyan) {
+            GeometryReader { geo in
+                let w = max(1.0, eng.screenW)
+                let h = max(1.0, eng.screenH)
+                let s = geo.size.width / w
+                ZStack(alignment: .topLeading) {
+                    Rectangle().fill(Color.black.opacity(0.55))
+                    Rectangle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    ForEach(shown) { b in boxView(b, s: s) }
+                }
+            }
+            .aspectRatio(max(0.1, eng.screenW / eng.screenH), contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    @ViewBuilder
+    private func boxView(_ b: QZBox, s: CGFloat) -> some View {
+        let w = max(2.0, b.rect.width * s)
+        let h = max(2.0, b.rect.height * s)
+        let cx = b.rect.midX * s
+        let topY = b.rect.minY * s
+        let bottomY = b.rect.maxY * s
+        let color: Color = b.isSelf ? QZ.cyan : (b.enemy ? QZ.neon : QZ.amber)
+        Rectangle()
+            .stroke(color, lineWidth: 1.6)
+            .frame(width: w, height: h)
+            .position(x: cx, y: topY + h / 2)
+        if showHP && b.hpMax > 0 {
+            let frac = max(0.0, min(1.0, b.hp / b.hpMax))
+            Rectangle().fill(Color.black.opacity(0.5))
+                .frame(width: w, height: 3)
+                .position(x: cx, y: bottomY + 2)
+            Rectangle().fill(color)
+                .frame(width: w * frac, height: 3)
+                .position(x: cx - w * (1 - frac) / 2, y: bottomY + 2)
+        }
+        if showName || showDist {
+            Text(label(b))
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .foregroundColor(color)
+                .fixedSize()
+                .position(x: cx, y: topY - 8)
+        }
+    }
+
+    private func label(_ b: QZBox) -> String {
+        var parts: [String] = []
+        if showName { parts.append(b.name.isEmpty ? "敌人" : b.name) }
+        if showDist { parts.append(String(format: "%.0fm", b.dist)) }
+        return parts.joined(separator: " ")
+    }
+
+    private var noteCard: some View {
+        Text(eng.lastNote)
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundColor(QZ.faint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - 设置页
+
+struct QZCheatSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var eng: QZCheatEngine
+
+    @AppStorage("qcShowPreview") private var showPreview = true
+    @AppStorage("qcShowName") private var showName = true
+    @AppStorage("qcShowHP") private var showHP = true
+    @AppStorage("qcShowDist") private var showDist = true
+    @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
+    @AppStorage("qcMaxDist") private var maxDist = 0.0
+    @AppStorage("qcInterval") private var interval = 2.0
+    @AppStorage("qcAutoWait") private var autoWait = true
+    @AppStorage("qcKeepAlive") private var keepAlive = true
+    @AppStorage("qcNotify") private var notify = true
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("显示") {
+                    Toggle("屏内预览", isOn: $showPreview)
+                    Toggle("名字", isOn: $showName)
+                    Toggle("血条", isOn: $showHP)
+                    Toggle("距离", isOn: $showDist)
+                    Toggle("只画敌人", isOn: $onlyEnemy)
+                    Picker("距离上限", selection: $maxDist) {
+                        Text("不限").tag(0.0)
+                        Text("100 m").tag(100.0)
+                        Text("200 m").tag(200.0)
+                        Text("400 m").tag(400.0)
+                        Text("800 m").tag(800.0)
+                    }
+                }
+
+                Section("扫描") {
+                    Stepper("扫描间隔 \(Int(interval)) 秒", value: $interval, in: 1...5, step: 1)
+                    Toggle("没开游戏先待命", isOn: $autoWait)
+                    Toggle("接上时通知", isOn: $notify)
+                }
+
+                Section("后台") {
+                    Toggle("后台常驻（音频保活）", isOn: $keepAlive)
+                    Text("开着：切到和平精英里照样扫，出框不会停。")
+                        .font(.system(size: 11))
+                        .foregroundColor(QZ.dim)
+                }
+
+                Section("状态") {
+                    row("内核", laramgr.shared.dsready ? "就绪" : "没注入")
+                    row("载体", eng.carrier)
+                    row("进程", eng.gamePid > 0 ? "PID \(eng.gamePid)" : "—")
+                    row("屏内", "\(eng.hitCount)")
+                }
+            }
+            .navigationTitle("外挂设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { dismiss() }
+                        .font(.system(size: 15, weight: .bold))
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).foregroundColor(QZ.dim)
+            Spacer()
+            Text(v).font(.system(size: 13, weight: .semibold, design: .monospaced))
         }
     }
 }
+
 #endif
