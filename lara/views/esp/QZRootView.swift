@@ -858,12 +858,12 @@ struct QZCheatView: View {
         Group {
             if eng.phase == .armed || eng.phase == .running {
                 Button { eng.stop() } label: {
-                    Text("停止外挂").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                    Text(qzT("停止外挂")).font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
                 }
                 .buttonStyle(QZPrimaryButtonStyle(tint: QZ.danger))
             } else if eng.phase == .injecting {
                 Button { } label: {
-                    Text("注入内核中…").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                    Text(qzT("注入内核中…")).font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
                 }
                 .buttonStyle(QZPrimaryButtonStyle(tint: QZ.faint))
                 .disabled(true)
@@ -875,7 +875,7 @@ struct QZCheatView: View {
                         eng.start()
                     }
                 } label: {
-                    Text("一键开启").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                    Text(qzT("一键开启")).font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
                 }
                 .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
             }
@@ -1186,7 +1186,7 @@ struct QZCheatView: View {
                 Button { tab = i } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tabIcons[i]).font(.system(size: 12, weight: .bold))
-                        Text(tabs[i]).font(.system(size: 10, weight: .bold))
+                        Text(qzT(tabs[i])).font(.system(size: 10, weight: .bold))
                     }
                     .foregroundColor(tab == i ? Color(red: 0.02, green: 0.09, blue: 0.11) : QZ.dim)
                     .frame(maxWidth: .infinity)
@@ -1215,9 +1215,9 @@ struct QZCheatView: View {
     private func toggleRow(_ title: String, _ sub: String, isOn: Binding<Bool>, tint: Color = QZ.neon) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(QZ.text)
+                Text(qzT(title)).font(.system(size: 13, weight: .semibold)).foregroundColor(QZ.text)
                 if !sub.isEmpty {
-                    Text(sub).font(.system(size: 10)).foregroundColor(QZ.faint)
+                    Text(qzT(sub)).font(.system(size: 10)).foregroundColor(QZ.faint)
                 }
             }
         }
@@ -1384,7 +1384,7 @@ struct QZCheatView: View {
 
     private func optChip(_ t: String, _ sel: Bool, _ tint: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t)
+            Text(qzT(t))
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(sel ? Color.black : QZ.dim)
                 .frame(maxWidth: .infinity).padding(.vertical, 7)
@@ -1398,7 +1398,7 @@ struct QZCheatView: View {
 
     private func distChip(_ t: String, _ v: Double) -> some View {
         Button { maxDist = v } label: {
-            Text(t)
+            Text(qzT(t))
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(maxDist == v ? Color.black : QZ.dim)
                 .frame(maxWidth: .infinity).padding(.vertical, 7)
@@ -1554,7 +1554,7 @@ struct QZCheatView: View {
 
     private func smallButton(_ title: String, _ tint: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            Text(qzT(title))
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(tint)
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
@@ -1637,43 +1637,60 @@ struct QZCalculatorView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            HStack {
-                Spacer()
-                Text(text)
-                    .font(.system(size: 76, weight: .light))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.25)
-                    .padding(.horizontal, 24)
-            }
-            .padding(.bottom, 14)
+        ZStack {
+            Color(red: 0.03, green: 0.05, blue: 0.09).ignoresSafeArea()
+            Circle().fill(Color(red: 0.0, green: 0.52, blue: 0.75).opacity(0.33))
+                .frame(width: 330, height: 330).blur(radius: 95).offset(x: -110, y: -300)
+            Circle().fill(Color(red: 0.42, green: 0.30, blue: 0.95).opacity(0.30))
+                .frame(width: 360, height: 360).blur(radius: 105).offset(x: 130, y: -120)
+            Circle().fill(Color(red: 0.05, green: 0.85, blue: 0.62).opacity(0.22))
+                .frame(width: 340, height: 340).blur(radius: 100).offset(x: -60, y: 330)
 
-            ForEach(0..<rows.count, id: \.self) { r in
-                HStack(spacing: 12) {
-                    ForEach(rows[r], id: \.self) { k in
-                        Button { tap(k) } label: {
-                            Text(k)
-                                .font(.system(size: k.count > 1 ? 22 : 30, weight: .regular))
-                                .foregroundColor(isOp(k) ? .white : (isFn(k) ? .black : .white))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 72)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 36, style: .continuous)
-                                        .fill(isOp(k) ? Color(red: 1.0, green: 0.62, blue: 0.04)
-                                              : (isFn(k) ? Color(white: 0.65) : Color(white: 0.20)))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+            VStack(spacing: 10) {
+                Spacer()
+                HStack {
+                    Spacer()
+                    Text(text)
+                        .font(.system(size: 76, weight: .light))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.25)
+                        .padding(.horizontal, 24)
                 }
-                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
+
+                ForEach(0..<rows.count, id: \.self) { r in
+                    HStack(spacing: 12) {
+                        ForEach(rows[r], id: \.self) { k in
+                            Button { tap(k) } label: {
+                                Text(k)
+                                    .font(.system(size: k.count > 1 ? 22 : 30, weight: .regular))
+                                    .foregroundColor(.white.opacity(isOp(k) ? 1.0 : 0.94))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 72)
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 36, style: .continuous)
+                                            .fill(LinearGradient(
+                                                colors: isOp(k)
+                                                    ? [Color(red: 1.0, green: 0.66, blue: 0.12).opacity(0.95),
+                                                       Color(red: 1.0, green: 0.50, blue: 0.0).opacity(0.88)]
+                                                    : [Color.white.opacity(0.18), Color.white.opacity(0.06)],
+                                                startPoint: .top, endPoint: .bottom))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 36, style: .continuous)
+                                                    .stroke(Color.white.opacity(isOp(k) ? 0.40 : 0.28), lineWidth: 1)
+                                            )
+                                            .shadow(color: Color.black.opacity(0.25), radius: 6, y: 2)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.bottom, 26)
             }
-            .padding(.bottom, 26)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
 
