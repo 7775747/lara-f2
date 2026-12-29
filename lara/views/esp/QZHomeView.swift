@@ -654,10 +654,25 @@ struct QZHomeView: View {
             var size: UInt64 = 0
             qz_krw_verbose(0)
             let rc = Int(qz_find_main_image(UInt32(pid), pmap, &base, &size))
+            var segNote = ""
+            if rc == 1 && base != 0 {
+                // 第二关 1/2：读 Mach-O 装载命令，拿各段范围
+                let nseg = Int(qz_dump_segments(UInt32(pid), pmap, base))
+                var parts: [String] = []
+                if nseg > 0 {
+                    for i in 0..<Int(qz_seg_count()) {
+                        let nm = String(cString: qz_seg_name(i))
+                        if nm == "__DATA" || nm == "__DATA_CONST" {
+                            parts.append(String(format: "%@ 0x%llx (%.1f MB)", nm, qz_seg_va(i), Double(qz_seg_size(i)) / 1048576.0))
+                        }
+                    }
+                }
+                if !parts.isEmpty { segNote = " · " + parts.joined(separator: " · ") }
+            }
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 if rc == 1 && base != 0 {
-                    imageMsg = String(format: "主程序基址 0x%llx · %.1f MB · 头 0xfeedfacf ✓ 读到的就是和平精英的内存", base, Double(size) / 1048576.0)
+                    imageMsg = String(format: "主程序基址 0x%llx · %.1f MB · 头 0xfeedfacf ✓", base, Double(size) / 1048576.0) + segNote
                 } else {
                     imageMsg = "没读到主程序头 rc=\(rc)"
                 }
