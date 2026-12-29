@@ -32,6 +32,8 @@ final class QZNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
+private var qzTrackTimer: DispatchSourceTimer?
+
 struct QZHomeView: View {
     @EnvironmentObject private var mgr: laramgr
     @ObservedObject private var logger = globallogger
@@ -42,6 +44,8 @@ struct QZHomeView: View {
     @State private var profileMsg = ""
     @State private var selftestMsg = ""
     @State private var oneMsg = ""
+    @State private var trackOn = false
+    @State private var trackMsg = ""
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
@@ -410,6 +414,22 @@ struct QZHomeView: View {
                 Text(oneMsg)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(oneMsg.hasPrefix("一键扫描完") ? QZ.neon : QZ.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Toggle(isOn: $trackOn) {
+                Text("追踪模式（每 2.5 秒自动刷）")
+                    .font(.system(size: 13))
+                    .foregroundColor(QZ.text)
+            }
+            .onChange(of: trackOn) { on in
+                if on { startTrack() } else { stopTrack() }
+            }
+
+            if !trackMsg.isEmpty {
+                Text(trackMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(QZ.neon)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1080,6 +1100,35 @@ struct QZHomeView: View {
                 QZNotifier.shared.send(rc == 0 ? "读取完毕：一键扫描完成（看 [one] 行）" : "读取完毕：一键扫描失败 rc=\(rc)")
             }
         }
+    }
+
+    private func startTrack() {
+        guard mgr.dsready else { trackMsg = "先启动内核"; trackOn = false; return }
+        guard gamePmap != 0, gameBase != 0 else { trackMsg = "先挂接+读内存自检"; trackOn = false; return }
+        stopTrack()
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "qz.track", qos: .userInitiated))
+        t.schedule(deadline: .now(), repeating: 2.5)
+        t.setEventHandler {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            _ = qz_track_tick(UInt32(pid), pmap, base)
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            let line = String(cString: qz_track_line())
+            DispatchQueue.main.async { trackMsg = line }
+        }
+        t.resume()
+        qzTrackTimer = t
+        trackMsg = "追踪中…"
+    }
+
+    private func stopTrack() {
+        qzTrackTimer?.cancel()
+        qzTrackTimer = nil
+        trackMsg = "已停止"
     }
 
     private func readGameImage() {
