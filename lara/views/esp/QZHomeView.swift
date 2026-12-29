@@ -6,6 +6,31 @@
 import SwiftUI
 import UIKit
 import Darwin
+import UserNotifications
+
+final class QZNotifier: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = QZNotifier()
+    private var didSetup = false
+    func setup() {
+        guard !didSetup else { return }
+        didSetup = true
+        let c = UNUserNotificationCenter.current()
+        c.delegate = self
+        c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+    func send(_ body: String, title: String = "轻舟视界") {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let req = UNNotificationRequest(identifier: "qz-" + UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
+    }
+}
 
 struct QZHomeView: View {
     @EnvironmentObject private var mgr: laramgr
@@ -108,6 +133,7 @@ struct QZHomeView: View {
             }
         }
         .onAppear {
+            QZNotifier.shared.setup()
             checkGameRunning()
         }
     }
@@ -369,6 +395,21 @@ struct QZHomeView: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(QZ.amber.opacity(0.12))
                 )
+            }
+
+            Button {
+                runOneShot()
+            } label: {
+                Text("一键扫描（全套）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.neon))
+            .disabled(!mgr.dsready || probeBusy)
+
+            if !oneMsg.isEmpty {
+                Text(oneMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(oneMsg.hasPrefix("一键扫描完") ? QZ.neon : QZ.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
@@ -688,6 +729,7 @@ struct QZHomeView: View {
                     selftestMsg = String(format: "失败 rc=%d got=0x%llx", rc, got)
                 }
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + selftestMsg)
             }
         }
     }
@@ -732,6 +774,7 @@ struct QZHomeView: View {
                 gamePid = foundPid
                 probeMsg = msg
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + probeMsg)
             }
         }
     }
@@ -756,6 +799,7 @@ struct QZHomeView: View {
                     probeMsg = "挂接失败 rc=\(rc)"
                 }
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + probeMsg)
             }
         }
     }
@@ -825,6 +869,7 @@ struct QZHomeView: View {
                     tryMsg = "试偏移失败 rc=\(rc)"
                 }
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + tryMsg)
             }
         }
     }
@@ -847,6 +892,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 worldMsg = rc == 0 ? "翻完：看「运行日志」的 [w] 和 [dw] W… 行" : "翻世界失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + worldMsg)
             }
         }
     }
@@ -869,6 +915,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 objMsg = rc == 0 ? "扫完：看「运行日志」的 [obj] 行" : "扫对象表失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + objMsg)
             }
         }
     }
@@ -891,6 +938,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 plMsg = rc == 0 ? "跑完：看「运行日志」的 [pl] / [nm] / [dw] LV… 行" : "一步到位失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + plMsg)
             }
         }
     }
@@ -913,6 +961,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 fdMsg = rc == 0 ? "套完：看「运行日志」的 [fd] 行" : "试字段失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + fdMsg)
             }
         }
     }
@@ -935,6 +984,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 acMsg = rc == 0 ? "扫完：看「运行日志」的 [ac] 行（找 Player 字样）" : "扫名单失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + acMsg)
             }
         }
     }
@@ -957,6 +1007,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 chMsg = rc == 0 ? "挑完：看「运行日志」的 [ch] 行" : "翻人物失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + chMsg)
             }
         }
     }
@@ -979,6 +1030,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 cvMsg = rc == 0 ? "念完：看「运行日志」的 [cv] / [nm] / [dw] CH2 行" : "念人物字段失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + cvMsg)
             }
         }
     }
@@ -1001,6 +1053,30 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 sfMsg = rc == 0 ? "跑完：看「运行日志」的 [sf] / [dw] PC / [dw] CAM 行" : "找自己失败 rc=\(rc)"
                 probeBusy = false
+                QZNotifier.shared.send("读取完毕：" + sfMsg)
+            }
+        }
+    }
+
+    private func runOneShot() {
+        guard mgr.dsready else { oneMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { oneMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        oneMsg = "一键扫描中（要在对局里）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_one_shot(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                oneMsg = rc == 0 ? "一键扫描完：详情看「运行日志」的 [one] 行" : "一键扫描失败 rc=\(rc)"
+                probeBusy = false
+                QZNotifier.shared.send(rc == 0 ? "读取完毕：一键扫描完成（看 [one] 行）" : "读取完毕：一键扫描失败 rc=\(rc)")
             }
         }
     }
