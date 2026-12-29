@@ -11,7 +11,7 @@
 	<key>CFBundleGetInfoString</key>
 	<string>轻舟视界 · 作者：轻舟 QQ 3897925219</string>
 	<key>CFBundleDisplayName</key>
-	<string>轻舟视界</string>
+	<string>轻舟一键偏移抓取数据</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
