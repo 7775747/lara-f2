@@ -473,10 +473,17 @@ struct QZHomeView: View {
             .frame(height: 150)
 
             Button {
-                UIPasteboard.general.string = logger.logs.suffix(400).joined(separator: "\n")
-                copiedNote = "已复制 \(min(logger.logs.count, 400)) 行日志"
+                let text = logger.allLogText()
+                UIPasteboard.general.string = text
+                let linecount = text.split(separator: "\n", omittingEmptySubsequences: true).count
+                let chars = text.count
+                if chars > 2_000_000 {
+                    copiedNote = "已复制全部 \(linecount) 行（\(chars / 1000) K 字）"
+                } else {
+                    copiedNote = "已复制全部 \(linecount) 行"
+                }
             } label: {
-                Text(copiedNote.isEmpty ? "复制日志" : copiedNote)
+                Text(copiedNote.isEmpty ? "复制全部日志" : copiedNote)
             }
             .buttonStyle(QZGhostButtonStyle(tint: QZ.cyan))
         }
@@ -676,7 +683,9 @@ struct QZHomeView: View {
         let base = gameBase
         DispatchQueue.global(qos: .userInitiated).async {
             qz_krw_verbose(0)
+            qz_krw_silent(1)
             let rc = Int(qz_try_ds_offsets(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 if rc == 0 {
