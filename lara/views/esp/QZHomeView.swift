@@ -18,6 +18,8 @@ struct QZHomeView: View {
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
+    @State private var confirmRC = false
+    @State private var copiedNote = ""
 
     // MARK: - 状态映射
 
@@ -54,6 +56,7 @@ struct QZHomeView: View {
                     statusPanel
                     stepsPanel
                     statsPanel
+                    devicePanel
                     probePanel
                     QZPanel {
                         QZToggleRow(
@@ -186,7 +189,7 @@ struct QZHomeView: View {
             .buttonStyle(QZGhostButtonStyle(tint: QZ.danger))
         } else if mgr.dsready {
             if mgr.rcready {
-                Text("内核与远程调用都在，去「绘制」页配参数。")
+                Text("内核与远程调用都已就绪，去「绘制」页配参数。")
                     .font(.system(size: 12))
                     .foregroundColor(QZ.dim)
             } else if mgr.rcrunning {
@@ -194,12 +197,34 @@ struct QZHomeView: View {
                     .font(.system(size: 12))
                     .foregroundColor(QZ.cyan)
             } else {
+                Text("远程调用会在桌面进程里造线程、改内核结构；出错会直接重启手机（内核 panic）。")
+                    .font(.system(size: 11))
+                    .foregroundColor(QZ.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 Button {
-                    mgr.rcinit(process: "SpringBoard")
+                    confirmRC = true
                 } label: {
-                    Text("初始化远程调用")
+                    Text("初始化远程调用（高风险）")
                 }
-                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.cyan))
+                .buttonStyle(QZPrimaryButtonStyle(tint: rcOffsetsOK ? QZ.cyan : QZ.danger))
+                .disabled(!rcOffsetsOK)
+                .confirmationDialog(
+                    "这一步出错会直接重启手机，且无法提前预知。确认继续？",
+                    isPresented: $confirmRC,
+                    titleVisibility: .visible
+                ) {
+                    Button("我确认，继续初始化", role: .destructive) {
+                        mgr.rcinit(process: "SpringBoard")
+                    }
+                    Button("先不点", role: .cancel) {}
+                }
+
+                if !rcOffsetsOK {
+                    Text("当前签名配置不含远程调用偏移，已禁用该按钮。")
+                        .font(.system(size: 11))
+                        .foregroundColor(QZ.danger)
+                }
                 if let err = mgr.rcLastError, !err.isEmpty {
                     Text("上一次失败：\(err)")
                         .font(.system(size: 11))
@@ -208,9 +233,7 @@ struct QZHomeView: View {
             }
         } else {
             Button {
-                mgr.run { ok in
-                    if ok { mgr.rcinit(process: "SpringBoard") }
-                }
+                mgr.run()
             } label: {
                 Text("启动内核")
             }
@@ -358,6 +381,47 @@ struct QZHomeView: View {
                 }
             }
             .frame(height: 150)
+
+            Button {
+                UIPasteboard.general.string = logger.logs.suffix(400).joined(separator: "\n")
+                copiedNote = "已复制 \(min(logger.logs.count, 400)) 行日志"
+            } label: {
+                Text(copiedNote.isEmpty ? "复制日志" : copiedNote)
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.cyan))
+        }
+    }
+
+    // MARK: - 设备与系统
+
+    private var rcOffsetsOK: Bool { qz_rc_profile_valid() != 0 }
+
+    private var devicePanel: some View {
+        QZPanel("设备与系统", icon: "iphone") {
+            infoRow("机型", qzSysctlString("hw.machine"))
+            Divider().overlay(Color.white.opacity(0.06))
+            infoRow("系统", "iOS \(UIDevice.current.systemVersion) · " + qzSysctlString("kern.osversion"))
+            Divider().overlay(Color.white.opacity(0.06))
+            infoRow("签名配置", mgr.profileReady ? "已就绪" : "缺失（这台机型/版本没有签名数据）")
+            Divider().overlay(Color.white.opacity(0.06))
+            infoRow("内核 VA 位宽", qz_profile_vabits() > 0 ? "\(qz_profile_vabits()) bit" : "—")
+            Divider().overlay(Color.white.opacity(0.06))
+            infoRow("远程调用偏移", rcOffsetsOK ? "有" : "无")
+            Divider().overlay(Color.white.opacity(0.06))
+            infoRow("ANE HWX 子类型", qz_profile_subtype() > 0 ? "\(qz_profile_subtype())" : "—")
+        }
+    }
+
+    private func infoRow(_ key: String, _ value: String) -> some View {
+        HStack(alignment: .top) {
+            Text(key)
+                .font(.system(size: 12))
+                .foregroundColor(QZ.dim)
+            Spacer(minLength: 10)
+            Text(value)
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundColor(QZ.text)
+                .multilineTextAlignment(.trailing)
         }
     }
 
