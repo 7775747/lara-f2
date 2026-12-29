@@ -25,6 +25,7 @@ struct QZHomeView: View {
     @State private var gamePmap: UInt64 = 0
     @State private var imageMsg = ""
     @State private var gameRunning: Bool? = nil
+    @State private var gameName: String = ""
 
     // MARK: - 状态映射
 
@@ -544,8 +545,9 @@ struct QZHomeView: View {
 
             // 1) 系统进程表：瞬间出结果，零内核读
             let list = qzListProcesses()
-            if let e = list.first(where: { $0.name.lowercased().contains("shadow") }) {
+            if let e = list.first(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) {
                 foundPid = e.pid
+                gameName = e.name
                 msg = "系统表命中：\(e.name) (PID \(e.pid))"
             }
 
@@ -560,7 +562,8 @@ struct QZHomeView: View {
                     msg = "已中止：切到后台了"
                 } else if hit == 1 && pid > 0 {
                     foundPid = pid
-                    msg = "内核链表命中：\(String(cString: buf)) (PID \(pid))"
+                    gameName = String(cString: buf)
+                    msg = "内核链表命中：\(gameName) (PID \(pid))"
                 } else {
                     msg = "没找到和平精英：确认游戏正开着（进程名 ShadowTrackerExtra）"
                 }
@@ -589,7 +592,7 @@ struct QZHomeView: View {
             DispatchQueue.main.async {
                 if rc == 0 && pmap != 0 {
                     gamePmap = pmap
-                    probeMsg = String(format: "已挂接 PID %d · pmap 0x%llx", pid, pmap)
+                    probeMsg = String(format: "已挂接 %@ (PID %d) · pmap 0x%llx", gameName.isEmpty ? "ShadowTrackerExtra" : gameName, pid, pmap)
                 } else {
                     probeMsg = "挂接失败 rc=\(rc)"
                 }
@@ -604,7 +607,7 @@ struct QZHomeView: View {
         DispatchQueue.global(qos: .utility).async {
             // 先看系统进程表（瞬间）
             let list = qzListProcesses()
-            if let hit = list.first(where: { $0.name.lowercased().contains("shadow") }) {
+            if let hit = list.first(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) {
                 DispatchQueue.main.async {
                     gameRunning = true
                     if gamePid == 0 { gamePid = hit.pid }
@@ -619,7 +622,7 @@ struct QZHomeView: View {
             // 系统表里没有 → 内核 allproc 再确认一次（要内核就绪）
             let ready = laramgr.shared.dsready
             if !ready {
-                DispatchQueue.main.async { gameRunning = list.contains { $0.name.lowercased().contains("shadow") } }
+                DispatchQueue.main.async { gameRunning = list.contains { $0.name.lowercased().hasPrefix("shadowtracker") } }
                 return
             }
             var buf = [CChar](repeating: 0, count: 64)
