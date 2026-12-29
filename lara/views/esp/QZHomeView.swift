@@ -33,6 +33,7 @@ final class QZNotifier: NSObject, UNUserNotificationCenterDelegate {
 }
 
 private var qzTrackTimer: DispatchSourceTimer?
+var qzAutoMode = false
 
 struct QZHomeView: View {
     @EnvironmentObject private var mgr: laramgr
@@ -134,7 +135,7 @@ struct QZHomeView: View {
             if phase == .active {
                 qz_probe_cancel(0)
                 checkGameRunning()
-            } else {
+            } else if !qzAutoMode {
                 qz_probe_cancel(1)
             }
         }
@@ -404,6 +405,14 @@ struct QZHomeView: View {
             }
 
             Button {
+                runOneTap()
+            } label: {
+                Text("一键检测（全自动）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.neon))
+            .disabled(!mgr.dsready || probeBusy)
+
+            Button {
                 runOneShot()
             } label: {
                 Text("一键扫描（全套）")
@@ -424,6 +433,7 @@ struct QZHomeView: View {
                     .foregroundColor(QZ.text)
             }
             .onChange(of: trackOn) { on in
+                qzAutoMode = on
                 if on { startTrack() } else { stopTrack() }
             }
 
@@ -1091,6 +1101,84 @@ struct QZHomeView: View {
                 sfMsg = rc == 0 ? "跑完：看「运行日志」的 [sf] / [dw] PC / [dw] CAM 行" : "找自己失败 rc=\(rc)"
                 probeBusy = false
                 QZNotifier.shared.send("读取完毕：" + sfMsg)
+            }
+        }
+    }
+
+    private func runOneTap() {
+        guard mgr.dsready else { oneMsg = "先启动内核"; return }
+        if probeBusy { return }
+        probeBusy = true
+        qz_probe_cancel(0)
+        oneMsg = "一键检测：找进程 → 挂接 → 读基址 → 全量扫描…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            var pid: Int32 = 0
+            var nm = ""
+            let list = qzListProcesses()
+            if let e = list.first(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) {
+                pid = e.pid
+                nm = e.name
+            }
+            if pid == 0 {
+                var buf = [CChar](repeating: 0, count: 64)
+                var p: Int32 = 0
+                qz_krw_verbose(0)
+                let hit = qz_find_game_proc(&p, &buf, Int32(buf.count))
+                qz_krw_verbose(1)
+                if hit == 1 && p > 0 { pid = p; nm = String(cString: buf) }
+            }
+            if pid == 0 {
+                DispatchQueue.main.async {
+                    oneMsg = "一键检测失败：没找到和平精英进程"
+                    probeBusy = false
+                    QZNotifier.shared.send("一键检测失败：没找到和平精英进程")
+                }
+                return
+            }
+            var pmap: UInt64 = 0
+            qz_krw_verbose(0)
+            let rc1 = Int(krw_pid_pmap(UInt32(pid), &pmap))
+            qz_krw_verbose(1)
+            if rc1 != 0 || pmap == 0 {
+                DispatchQueue.main.async {
+                    oneMsg = "一键检测失败：挂接 rc=\(rc1)"
+                    probeBusy = false
+                    QZNotifier.shared.send("一键检测失败：挂接 rc=\(rc1)")
+                }
+                return
+            }
+            var base: UInt64 = 0
+            var size: UInt64 = 0
+            qz_krw_verbose(0)
+            let rc2 = Int(qz_find_main_image(UInt32(pid), pmap, &base, &size))
+            qz_krw_verbose(1)
+            if rc2 != 1 || base == 0 {
+                DispatchQueue.main.async {
+                    oneMsg = "一键检测失败：读主程序基址 rc=\(rc2)"
+                    probeBusy = false
+                    QZNotifier.shared.send("一键检测失败：读基址 rc=\(rc2)")
+                }
+                return
+            }
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc3 = Int(qz_one_shot(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                gamePid = pid
+                if !nm.isEmpty { gameName = nm }
+                gamePmap = pmap
+                gameBase = base
+                oneMsg = rc3 == 0 ? "一键检测完成（已开始持续扫描）" : "一键检测失败 rc=\(rc3)"
+                probeBusy = false
+                QZNotifier.shared.send(rc3 == 0 ? "一键检测完成：已开始持续扫描" : "一键检测失败 rc=\(rc3)")
+                if rc3 == 0 {
+                    if !kaenabled { toggleka() }
+                    qzAutoMode = true
+                    trackOn = true
+                    startTrack()
+                }
             }
         }
     }
