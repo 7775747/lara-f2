@@ -648,6 +648,8 @@ struct QZCheatView: View {
     @AppStorage("qcShowDist") private var showDist = true
     @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
     @AppStorage("qcMaxDist") private var maxDist = 0.0
+    @AppStorage("qcOverlay") private var overlayOn = true
+    @AppStorage("qcHideProc") private var hideProc = true
 
     private var shown: [QZBox] {
         eng.hits.filter { b in
@@ -664,6 +666,7 @@ struct QZCheatView: View {
                 VStack(spacing: 14) {
                     topBar
                     statusCard
+                    moduleGrid
                     mainButton
                     if showPreview { previewCard }
                     if !eng.lastNote.isEmpty { noteCard }
@@ -683,11 +686,19 @@ struct QZCheatView: View {
     // 顶栏
     private var topBar: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("轻舟一键外挂")
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
-                Text("和平精英 · 点一次就行")
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("Van-内核")
+                        .font(.system(size: 27, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("VAN · KERNEL")
+                        .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                        .foregroundColor(QZ.neon)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Capsule().fill(QZ.neon.opacity(0.14)))
+                        .overlay(Capsule().strokeBorder(QZ.neon.opacity(0.45), lineWidth: 0.8))
+                }
+                Text("和平精英 · 内核级视觉方案")
                     .font(.system(size: 11))
                     .foregroundColor(QZ.dim)
             }
@@ -734,6 +745,39 @@ struct QZCheatView: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+    }
+
+    // 模块面板
+    private var moduleGrid: some View {
+        QZPanel("模块", icon: "square.grid.2x2.fill", tint: QZ.cyan) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                moduleTile("内核注入", mgr.dsready ? "已就绪" : (eng.phase == .injecting ? "注入中" : "待机"),
+                           mgr.dsready ? QZ.neon : QZ.faint, "cpu")
+                moduleTile("透视绘制", eng.phase == .running ? "屏内 \(eng.hitCount)" : "待命",
+                           eng.phase == .running ? QZ.cyan : QZ.faint, "eye")
+                moduleTile("游戏悬浮窗", overlayOn ? "已开启" : "已关闭",
+                           overlayOn ? QZ.violet : QZ.faint, "rectangle.on.rectangle")
+                moduleTile("进程隐身", hideProc ? "已开启" : "已关闭",
+                           hideProc ? QZ.amber : QZ.faint, "eye.slash")
+            }
+        }
+    }
+
+    private func moduleTile(_ name: String, _ state: String, _ color: Color, _ icon: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(color)
+                .frame(width: 26, height: 26)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color.opacity(0.14)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 11, weight: .semibold)).foregroundColor(QZ.text)
+                Text(state).font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundColor(color)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04)))
     }
 
     // 主按钮
@@ -852,7 +896,7 @@ struct QZCheatSettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("显示") {
+                Section("绘制模块") {
                     Toggle("屏内预览", isOn: $showPreview)
                     Toggle("名字", isOn: $showName)
                     Toggle("血条", isOn: $showHP)
@@ -867,7 +911,7 @@ struct QZCheatSettingsView: View {
                     }
                 }
 
-                Section("性能") {
+                Section("性能模块") {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("刷新率")
@@ -877,19 +921,22 @@ struct QZCheatSettingsView: View {
                         Slider(value: $fps, in: 1...120, step: 1)
                     }
                     Toggle("游戏内悬浮窗", isOn: $overlayOn)
-                    Toggle("隐藏进程名（内核改名）", isOn: $hideProc)
                     Toggle("没开游戏先待命", isOn: $autoWait)
                     Toggle("接上时通知", isOn: $notify)
                 }
 
-                Section("后台") {
+                Section("隐身模块") {
+                    Toggle("隐藏进程名（内核改名）", isOn: $hideProc)
+                }
+
+                Section("后台模块") {
                     Toggle("后台常驻（音频保活）", isOn: $keepAlive)
                     Text("开着：切到和平精英里照样扫，出框不会停。")
                         .font(.system(size: 11))
                         .foregroundColor(QZ.dim)
                 }
 
-                Section("状态") {
+                Section("系统 · 支持") {
                     row("支持表", "\(QZSupportIndex.machineCount) 机型 / \(QZSupportIndex.comboCount) 个组合")
                     row("本机", QZSupportIndex.localSummary())
                     if !QZSupportIndex.isLocalSupported() || !lara_profile_ready() {
@@ -927,7 +974,7 @@ struct QZCheatSettingsView: View {
                     }
                 }
             }
-            .navigationTitle("外挂设置")
+            .navigationTitle("Van-内核 · 设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
