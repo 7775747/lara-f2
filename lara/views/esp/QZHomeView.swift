@@ -424,6 +424,15 @@ struct QZHomeView: View {
             .buttonStyle(QZGhostButtonStyle(tint: QZ.neon))
             .disabled(!mgr.dsready || probeBusy)
 
+            Button {
+                qz_actor_cache_clear()
+                runOneShot()
+            } label: {
+                Text("重扫名单（全扫·费缓存）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
+            .disabled(!mgr.dsready || probeBusy)
+
             if !oneMsg.isEmpty {
                 Text(oneMsg)
                     .font(.system(size: 11, design: .monospaced))
