@@ -419,7 +419,7 @@ struct QZHomeView: View {
             }
 
             Toggle(isOn: $trackOn) {
-                Text("追踪模式（每 2.5 秒自动刷）")
+                Text("一键后台（自动全抓·每 3 秒）")
                     .font(.system(size: 13))
                     .foregroundColor(QZ.text)
             }
@@ -1126,19 +1126,19 @@ struct QZHomeView: View {
         let pmap = gamePmap
         let base = gameBase
         let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "qz.track", qos: .userInitiated))
-        t.schedule(deadline: .now(), repeating: 2.5)
+        t.schedule(deadline: .now(), repeating: 3.0)
         t.setEventHandler {
             qz_krw_verbose(0)
             qz_krw_silent(1)
-            _ = qz_track_tick(UInt32(pid), pmap, base)
+            _ = qz_auto_tick(UInt32(pid), pmap, base)
             qz_krw_silent(0)
             qz_krw_verbose(1)
-            let line = String(cString: qz_track_line())
+            let line = String(cString: qz_auto_line())
             DispatchQueue.main.async { trackMsg = line }
         }
         t.resume()
         qzTrackTimer = t
-        trackMsg = "追踪中…"
+        trackMsg = "一键后台跑着了…"
     }
 
     private func stopTrack() {
