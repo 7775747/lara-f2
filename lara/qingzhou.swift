@@ -53,7 +53,7 @@ struct QingzhouApp: App {
                     case .active:
                         mgr.handleSceneBecameActive()
                     case .inactive, .background:
-                        mgr.suspendForBackground {}
+                        if !qzAutoMode { mgr.suspendForBackground {} }
                     @unknown default:
                         break
                     }
