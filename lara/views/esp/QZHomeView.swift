@@ -145,6 +145,7 @@ struct QZHomeView: View {
         .onAppear {
             QZNotifier.shared.setup()
             checkGameRunning()
+            clearCacheQuiet()
         }
     }
 
@@ -1349,6 +1350,31 @@ struct QZHomeView: View {
                 probeBusy = false
                 QZNotifier.shared.send(w2sMsg)
             }
+        }
+    }
+
+    private func clearCacheQuiet() {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        var n = 0
+        var freed: Int64 = 0
+        for t in ["krw_tmp", "krw_leak"] {
+            let d = docs.appendingPathComponent(t)
+            if let en = fm.enumerator(at: d, includingPropertiesForKeys: [.fileSizeKey]) {
+                for case let u as URL in en {
+                    if let sz = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) { freed += Int64(sz) }
+                    if (try? fm.removeItem(at: u)) != nil { n += 1 }
+                }
+            }
+        }
+        if let items = try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.fileSizeKey]) {
+            for u in items where u.lastPathComponent.hasPrefix("krw_") || u.lastPathComponent.hasPrefix("debug_leak_") {
+                if let sz = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) { freed += Int64(sz) }
+                if (try? fm.removeItem(at: u)) != nil { n += 1 }
+            }
+        }
+        if n > 0 {
+            cacheMsg = String(format: "启动清理：%d 个临时文件，%.1f MB", n, Double(freed) / 1048576.0)
         }
     }
 
