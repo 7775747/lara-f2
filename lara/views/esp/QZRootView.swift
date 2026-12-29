@@ -1409,14 +1409,24 @@ struct QZCheatView: View {
                         sysMsg = "诊断日志已复制（贴给我）"
                     }
                     smallButton("沙盒通行证", QZ.amber) {
-                        let rc = qz_sbx_escape()
-                        sysMsg = rc == 0 ? "沙盒已通：可读 /var/mobile（看 [sbx] 日志）" : "沙盒失败 rc=\(rc)"
+                        sysMsg = "沙盒扫描中…"
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let rc = qz_sbx_escape()
+                            DispatchQueue.main.async {
+                                sysMsg = rc == 0 ? "沙盒已通：可读 /var/mobile（看 [sbx] 日志）" : "沙盒失败 rc=\(rc)"
+                            }
+                        }
                     }
                 }
                 HStack(spacing: 8) {
                     smallButton("重扫偏移", QZ.neon) {
-                        let rc = eng.rescanOffsets()
-                        sysMsg = rc == 0 ? "偏移扫描完成（看 [upd] 日志）" : "扫描失败 rc=\(rc)"
+                        sysMsg = "扫描中…"
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let rc = eng.rescanOffsets()
+                            DispatchQueue.main.async {
+                                sysMsg = rc == 0 ? "偏移扫描完成（看 [upd] 日志）" : "扫描失败 rc=\(rc)"
+                            }
+                        }
                     }
                     smallButton("重试载体", QZ.violet) {
                         eng.retryCarrierNow { ok in sysMsg = ok ? "socket 载体起来了" : "还是没起来（看日志）" }
