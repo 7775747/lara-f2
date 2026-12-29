@@ -751,21 +751,21 @@ struct QZCheatView: View {
 
     private var header: some View {
         HStack(spacing: 11) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(LinearGradient(colors: [QZ.neon, QZ.cyan], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 44, height: 44)
-                Image(systemName: "bolt.shield.fill")
-                    .font(.system(size: 19, weight: .black))
-                    .foregroundColor(Color(red: 0.02, green: 0.08, blue: 0.10))
-            }
+            Text("VK")
+                .font(.system(size: 16, weight: .black, design: .monospaced))
+                .foregroundColor(QZ.text)
+                .frame(width: 42, height: 42)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                )
             VStack(alignment: .leading, spacing: 2) {
                 Text("Van-内核")
-                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                    .font(.system(size: 22, weight: .heavy))
                     .foregroundColor(.white)
                 Text("VAN KERNEL · 和平精英")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(QZ.neon.opacity(0.85))
+                    .foregroundColor(QZ.faint)
             }
             Spacer()
             HStack(spacing: 5) {
