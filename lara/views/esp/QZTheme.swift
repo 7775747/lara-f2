@@ -6,6 +6,38 @@
 import SwiftUI
 import UIKit
 
+
+// MARK: - 语言（跟随系统 / 中文 / English）
+private let QZEN: [String: String] = [
+    "绘制": "Draw", "性能": "Perf", "防检": "Guard", "后台": "Bg", "系统": "System",
+    "绘制模块": "ESP", "性能模块": "Performance", "防检模块": "Anti-Detect", "后台模块": "Background",
+    "系统 · 支持": "System", "屏内预览": "Preview", "模块": "Modules",
+    "一键开启": "Start", "停止外挂": "Stop", "注入内核中…": "Injecting…",
+    "方框": "Square", "四角": "Corners", "圆角": "Round",
+    "荧光绿": "Green", "冰蓝": "Ice", "电紫": "Violet", "琥珀": "Amber",
+    "实线": "Line", "霓虹": "Neon", "玻璃": "Glass", "双线": "Double", "细线": "Thin", "分段": "Seg",
+    "显示自己": "Self", "只画敌人": "Enemies", "名字": "Name", "血条": "HP", "距离": "Dist",
+    "框样式": "Box style", "主题色": "Theme", "框材质": "Box material", "血条材质": "HP material",
+    "线宽": "Width", "透明度": "Opacity", "射线": "Ray", "血条位置": "HP pos", "文字位置": "Label pos",
+    "文字样式": "Text style", "文字颜色": "Text color", "队伍样式": "Team style", "字号": "Size",
+    "下方": "Bottom", "左侧": "Left", "头顶": "Above", "脚下": "Below", "一行": "One line", "两行": "Two lines",
+    "关": "Off", "文字": "Text", "色点": "Dot", "普通": "Normal", "数字": "Number",
+    "白": "White", "黄": "Yellow", "红": "Red", "主题": "Theme", "绿": "Green",
+    "距离上限": "Max dist", "血量百分比": "HP %", "解锁数字": "Unlock code",
+    "伪装成计算器": "Calculator disguise", "隐藏进程名": "Hide process name",
+    "背景模板": "Background", "语言": "Language", "跟随系统": "System", "中文": "中文", "深空": "Deep space", "液态玻璃": "Liquid glass", "照片": "Photo",
+]
+
+func qzT(_ s: String) -> String {
+    let m = UserDefaults.standard.object(forKey: "qcLang") == nil ? 0 : UserDefaults.standard.integer(forKey: "qcLang")
+    var en: Bool
+    if m == 2 { en = true }
+    else if m == 1 { en = false }
+    else { en = !(Locale.preferredLanguages.first ?? "zh").lowercased().hasPrefix("zh") }
+    if !en { return s }
+    return QZEN[s] ?? s
+}
+
 enum QZ {
     static let bgTop    = Color(red: 0.035, green: 0.055, blue: 0.085)
     static let bgBottom = Color(red: 0.008, green: 0.014, blue: 0.024)
@@ -83,7 +115,7 @@ struct QZPanel<Content: View>: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(tint)
                     }
-                    Text(title)
+                    Text(qzT(title))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundColor(QZ.faint)
                     Spacer()
