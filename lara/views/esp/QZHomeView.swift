@@ -49,6 +49,7 @@ struct QZHomeView: View {
     @State private var trackMsg = ""
     @State private var camMsg = ""
     @State private var rotMsg = ""
+    @State private var w2sMsg = ""
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
@@ -470,6 +471,21 @@ struct QZHomeView: View {
 
             if !rotMsg.isEmpty {
                 Text(rotMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(QZ.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                probeW2S()
+            } label: {
+                Text("WorldToScreen（算屏幕坐标）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
+            .disabled(!mgr.dsready || probeBusy)
+
+            if !w2sMsg.isEmpty {
+                Text(w2sMsg)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(QZ.dim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1293,6 +1309,29 @@ struct QZHomeView: View {
                 rotMsg = rc == 0 ? "扫完：看「运行日志」的 [rot] 行" : "找朝向失败 rc=\(rc)"
                 probeBusy = false
                 QZNotifier.shared.send(rotMsg)
+            }
+        }
+    }
+
+    private func probeW2S() {
+        guard mgr.dsready else { w2sMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { w2sMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        w2sMsg = "正在算屏幕坐标（WorldToScreen）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_probe_w2s(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                w2sMsg = rc == 0 ? "算完：看「运行日志」的 [w2s] 行" : "WorldToScreen 失败 rc=\(rc)"
+                probeBusy = false
+                QZNotifier.shared.send(w2sMsg)
             }
         }
     }
