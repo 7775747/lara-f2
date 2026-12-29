@@ -308,6 +308,11 @@ final class QZCheatEngine: ObservableObject {
         }
     }
 
+    /// 系统 Tab：重扫游戏侧偏移（QZ-UpdateHunter）
+    func rescanOffsets() -> Int32 {
+        return qz_off_scan(UInt32(pid), pmap, base)
+    }
+
     private func startTimer() {
         timer?.cancel()
         let t = DispatchSource.makeTimerSource(queue: queue)
@@ -1410,7 +1415,7 @@ struct QZCheatView: View {
                 }
                 HStack(spacing: 8) {
                     smallButton("重扫偏移", QZ.neon) {
-                        let rc = qz_off_scan(UInt32(pid), pmap, base)
+                        let rc = eng.rescanOffsets()
                         sysMsg = rc == 0 ? "偏移扫描完成（看 [upd] 日志）" : "扫描失败 rc=\(rc)"
                     }
                     smallButton("重试载体", QZ.violet) {
