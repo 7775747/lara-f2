@@ -1,6 +1,6 @@
 //
 //  lara-Bridging-Header.h
-//  lara
+//  轻舟视界
 //
 
 @import UIKit;
@@ -22,35 +22,12 @@
 #import "persistence.h"
 #import "ota.h"
 #import "screentime.h"
-#import "classes/cyanide_home/CHome.h"
-void cy_clear_external_proc(void);
-void cy_quiesce_external_proc(void);
-void cy_resume_external_proc(void);
-void cy_stop_all_status_overlays(void);
+#import "cy_compat.h"
 
 #import <zlib.h>
 
 long findcachedataoff(const char *mgkey);
-void LaraClearIconCache(void);
 
 @interface UIDevice(Private)
 + (BOOL)_hasHomeButton;
 @end
-
-void test(NSString *path);
-
-NS_ASSUME_NONNULL_BEGIN
-
-@interface VarCleanBridge : NSObject
-
-+ (NSDictionary *)loadRulesNamed:(NSString *)resourceName
-                        inBundle:(NSBundle *)bundle
-                           error:(NSError * _Nullable * _Nullable)error;
-
-+ (BOOL)probePathExists:(NSString *)path
-            isDirectory:(BOOL *)isDirectory
-              isSymlink:(BOOL *)isSymlink;
-
-@end
-
-NS_ASSUME_NONNULL_END

@@ -1,0 +1,321 @@
+//
+//  QZTheme.swift
+//  轻舟视界 · 视觉主题与通用组件（作者：轻舟 QQ 3897925219）
+//
+
+import SwiftUI
+
+enum QZ {
+    static let bgTop    = Color(red: 0.035, green: 0.055, blue: 0.085)
+    static let bgBottom = Color(red: 0.008, green: 0.014, blue: 0.024)
+    static let neon     = Color(red: 0.20,  green: 0.97,  blue: 0.72)
+    static let cyan     = Color(red: 0.14,  green: 0.76,  blue: 1.00)
+    static let violet   = Color(red: 0.64,  green: 0.48,  blue: 1.00)
+    static let amber    = Color(red: 1.00,  green: 0.70,  blue: 0.26)
+    static let danger   = Color(red: 1.00,  green: 0.32,  blue: 0.38)
+    static let text     = Color.white.opacity(0.95)
+    static let dim      = Color.white.opacity(0.55)
+    static let faint    = Color.white.opacity(0.30)
+
+    static let themeNames = ["荧光绿", "冰蓝", "电紫", "琥珀"]
+
+    static func accent(_ theme: Int) -> Color {
+        switch theme {
+        case 1: return cyan
+        case 2: return violet
+        case 3: return amber
+        default: return neon
+        }
+    }
+}
+
+/// 整页背景：深色渐变 + 两团霓虹光晕。
+struct QZBackground: View {
+    var tint: Color = QZ.neon
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [QZ.bgTop, QZ.bgBottom], startPoint: .top, endPoint: .bottom)
+            Circle()
+                .fill(tint.opacity(0.16))
+                .frame(width: 340, height: 340)
+                .blur(radius: 120)
+                .offset(x: -130, y: -280)
+            Circle()
+                .fill(QZ.violet.opacity(0.15))
+                .frame(width: 380, height: 380)
+                .blur(radius: 130)
+                .offset(x: 150, y: 320)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// 卡片容器：半透明玻璃块 + 顶部小标题。
+struct QZPanel<Content: View>: View {
+    private let title: String?
+    private let icon: String?
+    private let tint: Color
+    private let content: () -> Content
+
+    init(_ title: String? = nil, icon: String? = nil, tint: Color = QZ.neon, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.icon = icon
+        self.tint = tint
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let title {
+                HStack(spacing: 7) {
+                    if let icon {
+                        Image(systemName: icon)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(tint)
+                    }
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundColor(QZ.dim)
+                    Spacer()
+                }
+            }
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color.white.opacity(0.045))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.085), lineWidth: 1)
+                )
+        )
+    }
+}
+
+/// 霓虹开关。
+struct QZSwitch: ToggleStyle {
+    var tint: Color = QZ.neon
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 10) {
+                configuration.label
+                Spacer(minLength: 8)
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule()
+                        .fill(configuration.isOn ? tint.opacity(0.20) : Color.white.opacity(0.06))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                configuration.isOn ? tint.opacity(0.85) : Color.white.opacity(0.14),
+                                lineWidth: 1
+                            )
+                        )
+                        .frame(width: 52, height: 30)
+                    Circle()
+                        .fill(configuration.isOn ? tint : Color.white.opacity(0.45))
+                        .frame(width: 24, height: 24)
+                        .padding(3)
+                        .shadow(color: configuration.isOn ? tint.opacity(0.75) : .clear, radius: 8)
+                }
+                .animation(.easeInOut(duration: 0.16), value: configuration.isOn)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 带灰色小字说明的开关行。
+struct QZToggleRow: View {
+    let title: String
+    let note: String?
+    @Binding var isOn: Bool
+    var tint: Color = QZ.neon
+
+    init(_ title: String, note: String? = nil, isOn: Binding<Bool>, tint: Color = QZ.neon) {
+        self.title = title
+        self.note = note
+        self._isOn = isOn
+        self.tint = tint
+    }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(QZ.text)
+                if let note, !note.isEmpty {
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .toggleStyle(QZSwitch(tint: tint))
+    }
+}
+
+/// 主按钮样式：霓虹填充 + 发光。
+struct QZPrimaryButtonStyle: ButtonStyle {
+    var tint: Color = QZ.neon
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 16, weight: .bold, design: .rounded))
+            .foregroundColor(Color.black.opacity(0.92))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [tint, tint.opacity(0.68)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .shadow(color: tint.opacity(configuration.isPressed ? 0.18 : 0.5), radius: 16, y: 5)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+    }
+}
+
+/// 次级按钮样式：深色 + 细描边。
+struct QZGhostButtonStyle: ButtonStyle {
+    var tint: Color = QZ.dim
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .foregroundColor(tint)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.10 : 0.045))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+            )
+    }
+}
+
+/// 分段选择条。
+struct QZSegmented: View {
+    let options: [String]
+    @Binding var index: Int
+    var tint: Color = QZ.neon
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options.indices, id: \.self) { i in
+                Button {
+                    index = i
+                } label: {
+                    Text(options[i])
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundColor(index == i ? Color.black.opacity(0.9) : QZ.dim)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(index == i ? tint : Color.white.opacity(0.045))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// 数值滑条。
+struct QZSliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var step: Double = 1
+    var tint: Color = QZ.neon
+    let display: (Double) -> String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(QZ.text)
+                Spacer()
+                Text(display(value))
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundColor(tint)
+            }
+            Slider(value: $value, in: range, step: step)
+                .tint(tint)
+        }
+    }
+}
+
+/// 数据小格：标签 + 等宽数值。
+struct QZStatTile: View {
+    let label: String
+    let value: String
+    var tint: Color = QZ.neon
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(QZ.faint)
+            Text(value)
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundColor(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.white.opacity(0.04))
+        )
+    }
+}
+
+/// 状态圆点。
+struct QZDot: View {
+    var color: Color
+    var size: CGFloat = 8
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: size, height: size)
+            .shadow(color: color.opacity(0.8), radius: 6)
+    }
+}
+
+/// 小标签胶囊。
+struct QZTag: View {
+    let text: String
+    var color: Color = QZ.neon
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .foregroundColor(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule().fill(color.opacity(0.14))
+                    .overlay(Capsule().strokeBorder(color.opacity(0.42), lineWidth: 0.8))
+            )
+    }
+}
