@@ -483,9 +483,11 @@ final class QZCheatEngine: ObservableObject {
         let ud = UserDefaults.standard
         let on = ud.object(forKey: "qcOverlay") == nil ? true : ud.bool(forKey: "qcOverlay")
         if !on { return }
-        // 远程调用要省着用（Terminus 的 watchdog 教训）：悬浮窗最多 5Hz 更新
+        // 悬浮窗刷新率可调（qcOvHz，默认 5Hz）；远程调用要省着用
+        let ovHzRaw = ud.object(forKey: "qcOvHz") == nil ? 5.0 : ud.double(forKey: "qcOvHz")
+        let ovHz = max(1.0, min(60.0, ovHzRaw))
         let nowOv = CACurrentMediaTime()
-        if nowOv - lastOvPush < 0.2 { return }
+        if nowOv - lastOvPush < 1.0 / ovHz { return }
         lastOvPush = nowOv
         guard let proc = laramgr.shared.sbProc, laramgr.shared.rcready, ovReady else {
             requestOverlay()
@@ -677,6 +679,7 @@ struct QZCheatView: View {
     @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
     @AppStorage("qcMaxDist") private var maxDist = 0.0
     @AppStorage("qcFps") private var fps = 30.0
+    @AppStorage("qcOvHz") private var ovHz = 5.0
     @AppStorage("qcOverlay") private var overlayOn = true
     @AppStorage("qcHideProc") private var hideProc = true
     @AppStorage("qcAutoWait") private var autoWait = true
@@ -1368,6 +1371,20 @@ struct QZCheatView: View {
                             .foregroundColor(QZ.neon)
                     }
                     Slider(value: $fps, in: 1...120, step: 1).accentColor(QZ.neon)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("悬浮窗刷新").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                        Spacer()
+                        Text("\(Int(ovHz)) Hz").font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(QZ.violet)
+                    }
+                    HStack(spacing: 6) {
+                        optChip("2", ovHz == 2, QZ.violet) { ovHz = 2 }
+                        optChip("5", ovHz == 5, QZ.violet) { ovHz = 5 }
+                        optChip("10", ovHz == 10, QZ.violet) { ovHz = 10 }
+                        optChip("15", ovHz == 15, QZ.violet) { ovHz = 15 }
+                        optChip("30", ovHz == 30, QZ.violet) { ovHz = 30 }
+                    }
                 }
                 toggleRow("游戏内悬浮窗", "SpringBoard 顶层窗口", isOn: $overlayOn, tint: QZ.violet)
                 toggleRow("没开游戏先待命", "", isOn: $autoWait)
