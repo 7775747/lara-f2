@@ -38,6 +38,9 @@ workflows:
           SCHEME=$(xcodebuild -list -project lara.xcodeproj -json | python3 -c "import json,sys; print(json.load(sys.stdin)['project']['schemes'][0])")
           echo "SCHEME=$SCHEME"
           xcodebuild -project lara.xcodeproj -scheme "$SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) CHEAT_MODE' PRODUCT_BUNDLE_IDENTIFIER=com.sys.calculator PRODUCT_NAME=Calculator build
+      - name: Bundle offline profiles
+        script: |
+          python3 tools/fetch_bundled_profiles.py build/Build/Products/Release-iphoneos
       - name: Package IPA
         script: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
