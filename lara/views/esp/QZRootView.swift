@@ -164,6 +164,15 @@ final class QZCheatEngine: ObservableObject {
         lastNote = ""
         startTimer()
         if carrier == "ANE 直读" { tryCarrierRetry(times: 3) }
+        queue.async { [weak self] in
+            let ud2 = UserDefaults.standard
+            let hide = ud2.object(forKey: "qcHideProc") == nil ? true : ud2.bool(forKey: "qcHideProc")
+            guard hide else { return }
+            let n = Int(qz_hide_rename("mDNSResponder"))
+            DispatchQueue.main.async {
+                if n > 0 { self?.detail = "进程名已隐身（改 \(n) 处）" }
+            }
+        }
     }
 
     /// 内核起来后 socket 载体没成功的话，隔一会儿自动再试几次；成功了以后读写改走 socket，不再建 ANE 模型。
@@ -734,6 +743,7 @@ struct QZCheatSettingsView: View {
     @AppStorage("qcMaxDist") private var maxDist = 0.0
     @AppStorage("qcFps") private var fps = 30.0
     @AppStorage("qcOverlay") private var overlayOn = true
+    @AppStorage("qcHideProc") private var hideProc = true
     @AppStorage("qcAutoWait") private var autoWait = true
     @AppStorage("qcKeepAlive") private var keepAlive = true
     @AppStorage("qcNotify") private var notify = true
@@ -766,6 +776,7 @@ struct QZCheatSettingsView: View {
                         Slider(value: $fps, in: 1...120, step: 1)
                     }
                     Toggle("游戏内悬浮窗", isOn: $overlayOn)
+                    Toggle("隐藏进程名（内核改名）", isOn: $hideProc)
                     Toggle("没开游戏先待命", isOn: $autoWait)
                     Toggle("接上时通知", isOn: $notify)
                 }
