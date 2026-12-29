@@ -41,6 +41,7 @@ struct QZHomeView: View {
     @State private var refreshingProfile = false
     @State private var profileMsg = ""
     @State private var selftestMsg = ""
+    @State private var oneMsg = ""
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
