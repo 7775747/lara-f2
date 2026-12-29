@@ -537,7 +537,7 @@ final class QZCheatEngine: ObservableObject {
 
     func diagnosticsText() -> String {
         let all = QZCheatEngine.tailLines(bytes: 256 * 1024)
-        let keys = ["SOCKET_CARRIER", "PTOV", "MTE", "socket", "carrier", "载体", "KRW_ERROR", "BAND_GUARD", "SLIDE", "libkrw"]
+        let keys = ["SOCKET_CARRIER", "PTOV", "MTE", "socket", "carrier", "载体", "KRW_ERROR", "BAND_GUARD", "SLIDE", "libkrw", "remote call", "RemoteCall", "rcinit"]
         let hits = all.filter { line in keys.contains { line.contains($0) } }
         let head = "carrier=\(carrier) pid=\(gamePid) hit=\(hitCount) loads=\(ds_krw_load_count())"
         return ([head] + Array(hits.suffix(60))).joined(separator: "\n")
@@ -640,7 +640,6 @@ final class QZCheatEngine: ObservableObject {
 struct QZCheatView: View {
     @EnvironmentObject private var mgr: laramgr
     @StateObject private var eng = QZCheatEngine()
-    @State private var showSettings = false
 
     @AppStorage("qcShowPreview") private var showPreview = true
     @AppStorage("qcShowName") private var showName = true
@@ -648,8 +647,19 @@ struct QZCheatView: View {
     @AppStorage("qcShowDist") private var showDist = true
     @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
     @AppStorage("qcMaxDist") private var maxDist = 0.0
+    @AppStorage("qcFps") private var fps = 30.0
     @AppStorage("qcOverlay") private var overlayOn = true
     @AppStorage("qcHideProc") private var hideProc = true
+    @AppStorage("qcAutoWait") private var autoWait = true
+    @AppStorage("qcKeepAlive") private var keepAlive = true
+    @AppStorage("qcNotify") private var notify = true
+
+    @State private var tab = 0
+    @State private var showImport = false
+    @State private var profileMsg = ""
+    @State private var sysMsg = ""
+
+    private let tabs = ["绘制", "性能", "隐身", "后台", "系统"]
 
     private var shown: [QZBox] {
         eng.hits.filter { b in
@@ -662,72 +672,99 @@ struct QZCheatView: View {
     var body: some View {
         ZStack {
             QZBackground()
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    topBar
+                    header
                     statusCard
-                    moduleGrid
                     mainButton
+                    moduleGrid
                     if showPreview { previewCard }
-                    if !eng.lastNote.isEmpty { noteCard }
+                    moduleTabs
+                    tabPanel
+                    footer
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 30)
+                .padding(.top, 12)
+                .padding(.bottom, 44)
             }
         }
-        .sheet(isPresented: $showSettings) { QZCheatSettingsView(eng: eng) }
+        .sheet(isPresented: $showImport) { importSheet }
         .onChange(of: mgr.dsready) { ok in
             if ok { eng.onKernelReady() }
         }
         .onAppear { QZNotifier.shared.setup() }
     }
 
-    // 顶栏
-    private var topBar: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text("Van-内核")
-                        .font(.system(size: 27, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("VAN · KERNEL")
-                        .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                        .foregroundColor(QZ.neon)
-                        .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(Capsule().fill(QZ.neon.opacity(0.14)))
-                        .overlay(Capsule().strokeBorder(QZ.neon.opacity(0.45), lineWidth: 0.8))
-                }
-                Text("和平精英 · 内核级视觉方案")
-                    .font(.system(size: 11))
-                    .foregroundColor(QZ.dim)
+    // MARK: 顶栏
+
+    private var header: some View {
+        HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(LinearGradient(colors: [QZ.neon, QZ.cyan], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 44, height: 44)
+                Image(systemName: "bolt.shield.fill")
+                    .font(.system(size: 19, weight: .black))
+                    .foregroundColor(Color(red: 0.02, green: 0.08, blue: 0.10))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Van-内核")
+                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                Text("VAN KERNEL · 和平精英")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(QZ.neon.opacity(0.85))
             }
             Spacer()
-            Button { showSettings = true } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "gearshape.fill").font(.system(size: 13, weight: .semibold))
-                    Text("设置").font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundColor(QZ.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
+            HStack(spacing: 5) {
+                Circle().fill(stateColor).frame(width: 7, height: 7)
+                Text(stateText)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(stateColor)
             }
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
         }
     }
 
-    // 状态卡
+    private var stateText: String {
+        switch eng.phase {
+        case .running: return "运行中"
+        case .armed: return "待命"
+        case .injecting: return "注入中"
+        default: return mgr.dsready ? "已就绪" : "待机"
+        }
+    }
+
+    private var stateColor: Color {
+        switch eng.phase {
+        case .running: return QZ.neon
+        case .armed: return QZ.cyan
+        case .injecting: return QZ.amber
+        default: return mgr.dsready ? QZ.neon : QZ.faint
+        }
+    }
+
+    // MARK: 状态卡
+
     private var statusCard: some View {
         QZPanel {
             VStack(alignment: .leading, spacing: 10) {
-                Text(eng.status)
-                    .font(.system(size: 21, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(eng.status)
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("STATUS")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundColor(QZ.faint)
+                }
                 Text(eng.detail)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(QZ.dim)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    chip("内核", mgr.dsready ? "就绪" : "没注入", mgr.dsready ? QZ.neon : QZ.faint)
+                    chip("内核", mgr.dsready ? "就绪" : "未注入", mgr.dsready ? QZ.neon : QZ.faint)
                     chip("载体", eng.carrier, eng.carrier == "socket 载体" ? QZ.neon : (eng.carrier == "ANE 直读" ? QZ.amber : QZ.faint))
                     chip("进程", eng.gamePid > 0 ? "PID \(eng.gamePid)" : "—", QZ.cyan)
                     chip("屏内", "\(eng.hitCount)", QZ.violet)
@@ -747,7 +784,38 @@ struct QZCheatView: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
     }
 
-    // 模块面板
+    // MARK: 主按钮
+
+    private var mainButton: some View {
+        Group {
+            if eng.phase == .armed || eng.phase == .running {
+                Button { eng.stop() } label: {
+                    Text("停止外挂").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.danger))
+            } else if eng.phase == .injecting {
+                Button { } label: {
+                    Text("注入内核中…").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.faint))
+                .disabled(true)
+            } else {
+                Button {
+                    if !QZSupportIndex.isLocalSupported() || !lara_profile_ready() {
+                        showImport = true
+                    } else {
+                        eng.start()
+                    }
+                } label: {
+                    Text("一键开启").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
+            }
+        }
+    }
+
+    // MARK: 模块面板
+
     private var moduleGrid: some View {
         QZPanel("模块", icon: "square.grid.2x2.fill", tint: QZ.cyan) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
@@ -780,30 +848,8 @@ struct QZCheatView: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04)))
     }
 
-    // 主按钮
-    private var mainButton: some View {
-        Group {
-            if eng.phase == .armed || eng.phase == .running {
-                Button { eng.stop() } label: {
-                    Text("停止外挂").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
-                }
-                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.danger))
-            } else if eng.phase == .injecting {
-                Button { } label: {
-                    Text("注入内核中…").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
-                }
-                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.faint))
-                .disabled(true)
-            } else {
-                Button { eng.start() } label: {
-                    Text("一键开启").font(.system(size: 20, weight: .heavy)).frame(maxWidth: .infinity).padding(.vertical, 16)
-                }
-                .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
-            }
-        }
-    }
+    // MARK: 屏内预览
 
-    // 屏内预览
     private var previewCard: some View {
         QZPanel("屏内预览", icon: "viewfinder", tint: QZ.cyan) {
             GeometryReader { geo in
@@ -864,134 +910,233 @@ struct QZCheatView: View {
         return parts.joined(separator: " ")
     }
 
-    private var noteCard: some View {
-        Text(eng.lastNote)
-            .font(.system(size: 10, design: .monospaced))
-            .foregroundColor(QZ.faint)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    // MARK: 底部模块 Tab
+
+    private var moduleTabs: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<tabs.count, id: \.self) { i in
+                Button { tab = i } label: {
+                    Text(tabs[i])
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(tab == i ? Color(red: 0.02, green: 0.09, blue: 0.11) : QZ.dim)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(tab == i ? QZ.neon : Color.white.opacity(0.05))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
-}
 
-// MARK: - 设置页
+    @ViewBuilder
+    private var tabPanel: some View {
+        switch tab {
+        case 0: drawPanel
+        case 1: perfPanel
+        case 2: stealthPanel
+        case 3: bgPanel
+        default: sysPanel
+        }
+    }
 
-struct QZCheatSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject var eng: QZCheatEngine
-    @State private var retryMsg = ""
-    @State private var profileMsg = ""
+    private func toggleRow(_ title: String, _ sub: String, isOn: Binding<Bool>, tint: Color = QZ.neon) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(QZ.text)
+                if !sub.isEmpty {
+                    Text(sub).font(.system(size: 10)).foregroundColor(QZ.faint)
+                }
+            }
+        }
+        .toggleStyle(QZSwitch(tint: tint))
+    }
 
-    @AppStorage("qcShowPreview") private var showPreview = true
-    @AppStorage("qcShowName") private var showName = true
-    @AppStorage("qcShowHP") private var showHP = true
-    @AppStorage("qcShowDist") private var showDist = true
-    @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
-    @AppStorage("qcMaxDist") private var maxDist = 0.0
-    @AppStorage("qcFps") private var fps = 30.0
-    @AppStorage("qcOverlay") private var overlayOn = true
-    @AppStorage("qcHideProc") private var hideProc = true
-    @AppStorage("qcAutoWait") private var autoWait = true
-    @AppStorage("qcKeepAlive") private var keepAlive = true
-    @AppStorage("qcNotify") private var notify = true
-
-    var body: some View {
-        NavigationView {
-            Form {
-                Section("绘制模块") {
-                    Toggle("屏内预览", isOn: $showPreview)
-                    Toggle("名字", isOn: $showName)
-                    Toggle("血条", isOn: $showHP)
-                    Toggle("距离", isOn: $showDist)
-                    Toggle("只画敌人", isOn: $onlyEnemy)
-                    Picker("距离上限", selection: $maxDist) {
-                        Text("不限").tag(0.0)
-                        Text("100 m").tag(100.0)
-                        Text("200 m").tag(200.0)
-                        Text("400 m").tag(400.0)
-                        Text("800 m").tag(800.0)
+    private var drawPanel: some View {
+        QZPanel("绘制模块", icon: "scope", tint: QZ.cyan) {
+            VStack(spacing: 12) {
+                toggleRow("屏内预览", "主界面里的雷达预览", isOn: $showPreview, tint: QZ.cyan)
+                toggleRow("名字", "", isOn: $showName)
+                toggleRow("血条", "", isOn: $showHP)
+                toggleRow("距离", "", isOn: $showDist)
+                toggleRow("只画敌人", "不显示队友和自己", isOn: $onlyEnemy, tint: QZ.amber)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("距离上限").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        distChip("不限", 0)
+                        distChip("100 m", 100)
+                        distChip("200 m", 200)
+                        distChip("400 m", 400)
+                        distChip("800 m", 800)
                     }
                 }
+            }
+        }
+    }
 
-                Section("性能模块") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("刷新率")
-                            Spacer()
-                            Text("\(Int(fps)) 帧/秒").foregroundColor(QZ.dim)
-                        }
-                        Slider(value: $fps, in: 1...120, step: 1)
+    private func distChip(_ t: String, _ v: Double) -> some View {
+        Button { maxDist = v } label: {
+            Text(t)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(maxDist == v ? Color.black : QZ.dim)
+                .frame(maxWidth: .infinity).padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(maxDist == v ? QZ.cyan : Color.white.opacity(0.05))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var perfPanel: some View {
+        QZPanel("性能模块", icon: "speedometer", tint: QZ.violet) {
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("刷新率").font(.system(size: 13, weight: .semibold)).foregroundColor(QZ.text)
+                        Spacer()
+                        Text("\(Int(fps)) FPS")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundColor(QZ.neon)
                     }
-                    Toggle("游戏内悬浮窗", isOn: $overlayOn)
-                    Toggle("没开游戏先待命", isOn: $autoWait)
-                    Toggle("接上时通知", isOn: $notify)
+                    Slider(value: $fps, in: 1...120, step: 1).accentColor(QZ.neon)
                 }
+                toggleRow("游戏内悬浮窗", "SpringBoard 顶层窗口", isOn: $overlayOn, tint: QZ.violet)
+                toggleRow("没开游戏先待命", "", isOn: $autoWait)
+                toggleRow("接上时通知", "", isOn: $notify)
+            }
+        }
+    }
 
-                Section("隐身模块") {
-                    Toggle("隐藏进程名（内核改名）", isOn: $hideProc)
+    private var stealthPanel: some View {
+        QZPanel("隐身模块", icon: "eye.slash.fill", tint: QZ.amber) {
+            VStack(spacing: 12) {
+                toggleRow("隐藏进程名", "内核改名（mDNSResponder）", isOn: $hideProc, tint: QZ.amber)
+                Text("打开后进程名在内核里被改掉，游戏和系统看不到真实名字。")
+                    .font(.system(size: 10)).foregroundColor(QZ.faint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var bgPanel: some View {
+        QZPanel("后台模块", icon: "waveform", tint: QZ.cyan) {
+            VStack(spacing: 12) {
+                toggleRow("后台常驻（音频保活）", "切到游戏里照样扫，画面不中断", isOn: $keepAlive, tint: QZ.cyan)
+            }
+        }
+    }
+
+    private var sysPanel: some View {
+        QZPanel("系统 · 支持", icon: "cpu", tint: QZ.neon) {
+            VStack(spacing: 10) {
+                sysRow("支持表", "\(QZSupportIndex.machineCount) 机型 / \(QZSupportIndex.comboCount) 个组合")
+                sysRow("本机", QZSupportIndex.localSummary())
+                sysRow("模型加载", "\(ds_krw_load_count()) 次")
+                if !QZSupportIndex.isLocalSupported() || !lara_profile_ready() {
+                    Text("这台机型在支持表里，但库里没现成偏移。点下面导入一个 profile 就能跑。")
+                        .font(.system(size: 10)).foregroundColor(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                Section("后台模块") {
-                    Toggle("后台常驻（音频保活）", isOn: $keepAlive)
-                    Text("开着：切到和平精英里照样扫，出框不会停。")
-                        .font(.system(size: 11))
-                        .foregroundColor(QZ.dim)
-                }
-
-                Section("系统 · 支持") {
-                    row("支持表", "\(QZSupportIndex.machineCount) 机型 / \(QZSupportIndex.comboCount) 个组合")
-                    row("本机", QZSupportIndex.localSummary())
-                    if !QZSupportIndex.isLocalSupported() || !lara_profile_ready() {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("这台 \(QZSupportIndex.localSummary())，库里暂时没有现成数据。")
-                                .font(.system(size: 12)).foregroundColor(.orange)
-                            Text("把 profile 的 json 放进「文件 → 计算器 → 文档」，再点下面导入。")
-                                .font(.system(size: 11)).foregroundColor(QZ.dim)
-                            Button("导入 Documents 里的 profile") {
-                                profileMsg = eng.importLocalProfile()
-                            }
-                            if !profileMsg.isEmpty {
-                                Text(profileMsg).font(.system(size: 11)).foregroundColor(QZ.dim)
-                            }
-                        }
-                    }
-                    row("内核", laramgr.shared.dsready ? "就绪" : "没注入")
-                    row("载体", eng.carrier)
-                    row("进程", eng.gamePid > 0 ? "PID \(eng.gamePid)" : "—")
-                    row("屏内", "\(eng.hitCount)")
-                    row("模型加载", "\(ds_krw_load_count()) 次")
-                    Button("重试 socket 载体") {
-                        eng.retryCarrierNow { ok in retryMsg = ok ? "socket 载体起来了" : "还是没起来（看诊断日志）" }
-                    }
-                    if !retryMsg.isEmpty {
-                        Text(retryMsg).font(.system(size: 11)).foregroundColor(QZ.dim)
-                    }
-                    Button("复制诊断日志") {
+                HStack(spacing: 8) {
+                    smallButton("导入配置", QZ.neon) { showImport = true }
+                    smallButton("诊断日志", QZ.cyan) {
                         UIPasteboard.general.string = eng.diagnosticsText()
-                        retryMsg = "诊断日志已复制（贴给我）"
+                        sysMsg = "诊断日志已复制（贴给我）"
                     }
-                    Button("安全断开（还原 socket 队列）") {
+                }
+                HStack(spacing: 8) {
+                    smallButton("重试载体", QZ.violet) {
+                        eng.retryCarrierNow { ok in sysMsg = ok ? "socket 载体起来了" : "还是没起来（看日志）" }
+                    }
+                    smallButton("安全断开", QZ.amber) {
                         eng.safeDisconnect()
-                        retryMsg = "已断开：现在退出 App / 装新包都安全"
+                        sysMsg = "已断开：现在退出 App / 装新包都安全"
                     }
                 }
-            }
-            .navigationTitle("Van-内核 · 设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .font(.system(size: 15, weight: .bold))
+                if !sysMsg.isEmpty {
+                    Text(sysMsg).font(.system(size: 10)).foregroundColor(QZ.dim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+        }
+    }
+
+    private func sysRow(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).font(.system(size: 12)).foregroundColor(QZ.dim)
+            Spacer()
+            Text(v).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(QZ.text)
+        }
+    }
+
+    private func smallButton(_ title: String, _ tint: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(tint)
+                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.12)))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Van-内核 · v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                .font(.system(size: 9, design: .monospaced)).foregroundColor(QZ.faint)
+            Spacer()
+            Text("SIGNED PROFILE 68/68").font(.system(size: 9, design: .monospaced)).foregroundColor(QZ.faint)
+        }
+        .padding(.top, 2)
+    }
+
+    // MARK: 导入偏移弹窗
+
+    private var importSheet: some View {
+        NavigationView {
+            ZStack {
+                QZBackground()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "doc.badge.plus")
+                                .font(.system(size: 22, weight: .bold)).foregroundColor(QZ.neon)
+                            Text("缺少本机偏移配置")
+                                .font(.system(size: 18, weight: .heavy)).foregroundColor(.white)
+                        }
+                        Text("本机：\(QZSupportIndex.localMachine()) · \(QZSupportIndex.localBuild())")
+                            .font(.system(size: 12, design: .monospaced)).foregroundColor(QZ.dim)
+                        Text("这台机型在支持表里，但库里还没有可用的偏移数据。把 profile 的 json 放进「文件 → 计算器 → 文档」，然后点下面自动导入。")
+                            .font(.system(size: 12)).foregroundColor(QZ.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            profileMsg = eng.importLocalProfile()
+                            if profileMsg.hasPrefix("导入成功") { showImport = false; eng.start() }
+                        } label: {
+                            Text("自动导入（Documents 里的 profile）")
+                                .font(.system(size: 15, weight: .heavy))
+                                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        }
+                        .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
+                        if !profileMsg.isEmpty {
+                            Text(profileMsg).font(.system(size: 11, design: .monospaced)).foregroundColor(QZ.dim)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("关掉这个窗口") { showImport = false }
+                            .font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.dim)
+                            .frame(maxWidth: .infinity).padding(.top, 6)
+                    }
+                    .padding(18)
+                }
+            }
+            .navigationTitle("Van-内核 · 导入")
+            .navigationBarTitleDisplayMode(.inline)
         }
         .preferredColorScheme(.dark)
-    }
-
-    private func row(_ k: String, _ v: String) -> some View {
-        HStack {
-            Text(k).foregroundColor(QZ.dim)
-            Spacer()
-            Text(v).font(.system(size: 13, weight: .semibold, design: .monospaced))
-        }
     }
 }
 
