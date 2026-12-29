@@ -288,6 +288,8 @@ final class QZCheatEngine: ObservableObject {
         qz_krw_verbose(1)
         lastScan = Date().timeIntervalSince1970
 
+        // 等日志从管道落盘，不然这一轮 [w2s] 行可能还没进 lara.log
+        usleep(300_000)
         let lines = QZCheatEngine.tailLines(bytes: 96 * 1024)
         let parsed = QZCheatEngine.parse(lines: lines, screenW: scw, screenH: sch)
         DispatchQueue.main.async {
@@ -556,6 +558,12 @@ struct QZCheatView: View {
                 ZStack(alignment: .topLeading) {
                     Rectangle().fill(Color.black.opacity(0.55))
                     Rectangle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    if shown.isEmpty {
+                        Text(eng.phase == .running ? "这一轮屏内没扫到人" : "还没进游戏：进游戏自动接上后这里出框")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(QZ.faint)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     ForEach(shown) { b in boxView(b, s: s) }
                 }
             }
