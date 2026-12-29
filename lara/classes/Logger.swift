@@ -307,7 +307,10 @@ class Logger: ObservableObject {
         logfileurl = url
         
         if FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.removeItem(at: url)
+            // 启动时把上一次的日志留档：lara.prev.log（崩溃/重启后还能看上一场）
+            let prev = docs.appendingPathComponent("lara.prev.log")
+            try? FileManager.default.removeItem(at: prev)
+            try? FileManager.default.moveItem(at: url, to: prev)
         }
         
         FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [
