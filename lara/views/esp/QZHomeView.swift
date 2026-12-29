@@ -29,6 +29,7 @@ struct QZHomeView: View {
     @State private var gameBase: UInt64 = 0
     @State private var tryMsg: String = ""
     @State private var worldMsg: String = ""
+    @State private var objMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -448,6 +449,21 @@ struct QZHomeView: View {
                         .foregroundColor(QZ.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Button {
+                    probeObjectTable()
+                } label: {
+                    Text("扫对象表（GObjects）")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.cyan))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !objMsg.isEmpty {
+                    Text(objMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -734,6 +750,28 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 worldMsg = rc == 0 ? "翻完：看「运行日志」的 [w] 和 [dw] W… 行" : "翻世界失败 rc=\(rc)"
+                probeBusy = false
+            }
+        }
+    }
+
+    private func probeObjectTable() {
+        guard mgr.dsready else { objMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { objMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        objMsg = "正在扫对象总表（要在对局里）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_probe_object_table(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                objMsg = rc == 0 ? "扫完：看「运行日志」的 [obj] 行" : "扫对象表失败 rc=\(rc)"
                 probeBusy = false
             }
         }
