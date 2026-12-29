@@ -28,6 +28,7 @@ struct QZHomeView: View {
     @State private var gameName: String = ""
     @State private var gameBase: UInt64 = 0
     @State private var tryMsg: String = ""
+    @State private var worldMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -432,6 +433,21 @@ struct QZHomeView: View {
                     .font(.system(size: 10))
                     .foregroundColor(QZ.faint)
                     .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    walkWorld()
+                } label: {
+                    Text("翻世界（GWorld）")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.violet))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !worldMsg.isEmpty {
+                    Text(worldMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -696,6 +712,28 @@ struct QZHomeView: View {
                 } else {
                     tryMsg = "试偏移失败 rc=\(rc)"
                 }
+                probeBusy = false
+            }
+        }
+    }
+
+    private func walkWorld() {
+        guard mgr.dsready else { worldMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { worldMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        worldMsg = "正在翻 GWorld（要在对局里）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_walk_world(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                worldMsg = rc == 0 ? "翻完：看「运行日志」的 [w] 和 [dw] W… 行" : "翻世界失败 rc=\(rc)"
                 probeBusy = false
             }
         }
