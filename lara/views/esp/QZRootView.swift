@@ -554,10 +554,13 @@ final class QZCheatEngine: ObservableObject {
 
     func diagnosticsText() -> String {
         let all = QZCheatEngine.tailLines(bytes: 256 * 1024)
-        let keys = ["SOCKET_CARRIER", "PTOV", "MTE", "socket", "carrier", "载体", "KRW_ERROR", "BAND_GUARD", "SLIDE", "libkrw", "remote call", "RemoteCall", "rcinit"]
-        let hits = all.filter { line in keys.contains { line.contains($0) } }
+        let keys = ["SOCKET_CARRIER", "PTOV", "MTE", "socket", "carrier", "载体", "KRW_ERROR", "BAND_GUARD", "SLIDE", "libkrw", "remote call", "RemoteCall", "rcinit", "(rc", "rc.term"]
+        let hits = all.filter { line in
+            if line.contains("kread T=") || line.contains("model file") || line.contains("model load ret") || line.contains("kr clone") || line.contains("model load rotate") || line.contains("rotated daemon") { return false }
+            return keys.contains { line.contains($0) }
+        }
         let head = "carrier=\(carrier) pid=\(gamePid) hit=\(hitCount) loads=\(ds_krw_load_count())"
-        return ([head] + Array(hits.suffix(60))).joined(separator: "\n")
+        return ([head] + Array(hits.suffix(120))).joined(separator: "\n")
     }
 
     static func tailLines(bytes: UInt64) -> [String] {
@@ -670,6 +673,11 @@ struct QZCheatView: View {
     @AppStorage("qcAutoWait") private var autoWait = true
     @AppStorage("qcKeepAlive") private var keepAlive = true
     @AppStorage("qcNotify") private var notify = true
+    @AppStorage("qcBoxStyle") private var boxStyle = 0
+    @AppStorage("qcTheme") private var theme = 0
+    @AppStorage("qcLineW") private var lineW = 1.6
+    @AppStorage("qcRay") private var ray = false
+    @AppStorage("qcShowTeam") private var showTeam = false
 
     @State private var tab = 0
     @State private var showImport = false
@@ -924,7 +932,7 @@ struct QZCheatView: View {
                             .foregroundColor(QZ.faint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    ForEach(shown) { b in boxView(b, s: s) }
+                    ForEach(shown) { b in boxView(b, s: s, W: geo.size.width) }
                 }
             }
             .aspectRatio(max(0.1, eng.screenW / eng.screenH), contentMode: .fit)
@@ -933,17 +941,46 @@ struct QZCheatView: View {
     }
 
     @ViewBuilder
-    private func boxView(_ b: QZBox, s: CGFloat) -> some View {
+    private func boxView(_ b: QZBox, s: CGFloat, W: CGFloat) -> some View {
         let w = max(2.0, b.rect.width * s)
         let h = max(2.0, b.rect.height * s)
         let cx = b.rect.midX * s
         let topY = b.rect.minY * s
         let bottomY = b.rect.maxY * s
-        let color: Color = b.isSelf ? QZ.cyan : (b.enemy ? QZ.neon : QZ.amber)
-        Rectangle()
-            .stroke(color, lineWidth: 1.6)
-            .frame(width: w, height: h)
-            .position(x: cx, y: topY + h / 2)
+        let color: Color = b.isSelf ? QZ.cyan : (b.enemy ? QZ.accent(theme) : QZ.amber)
+        let lw = CGFloat(max(1.0, min(3.0, lineW)))
+
+        if ray {
+            Path { p in
+                p.move(to: CGPoint(x: W / 2, y: 0))
+                p.addLine(to: CGPoint(x: cx, y: topY))
+            }
+            .stroke(color.opacity(0.55), lineWidth: 1)
+        }
+
+        if boxStyle == 1 {
+            Path { p in
+                let L = max(4.0, min(w, h) * 0.28)
+                let x0 = cx - w / 2, x1 = cx + w / 2
+                let y0 = topY, y1 = topY + h
+                p.move(to: CGPoint(x: x0, y: y0 + L)); p.addLine(to: CGPoint(x: x0, y: y0)); p.addLine(to: CGPoint(x: x0 + L, y: y0))
+                p.move(to: CGPoint(x: x1 - L, y: y0)); p.addLine(to: CGPoint(x: x1, y: y0)); p.addLine(to: CGPoint(x: x1, y: y0 + L))
+                p.move(to: CGPoint(x: x1, y: y1 - L)); p.addLine(to: CGPoint(x: x1, y: y1)); p.addLine(to: CGPoint(x: x1 - L, y: y1))
+                p.move(to: CGPoint(x: x0 + L, y: y1)); p.addLine(to: CGPoint(x: x0, y: y1)); p.addLine(to: CGPoint(x: x0, y: y1 - L))
+            }
+            .stroke(color, lineWidth: lw)
+        } else if boxStyle == 2 {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(color, lineWidth: lw)
+                .frame(width: w, height: h)
+                .position(x: cx, y: topY + h / 2)
+        } else {
+            Rectangle()
+                .stroke(color, lineWidth: lw)
+                .frame(width: w, height: h)
+                .position(x: cx, y: topY + h / 2)
+        }
+
         if showHP && b.hpMax > 0 {
             let frac = max(0.0, min(1.0, b.hp / b.hpMax))
             Rectangle().fill(Color.black.opacity(0.5))
@@ -953,7 +990,7 @@ struct QZCheatView: View {
                 .frame(width: w * frac, height: 3)
                 .position(x: cx - w * (1 - frac) / 2, y: bottomY + 2)
         }
-        if showName || showDist {
+        if showName || showDist || showTeam {
             Text(label(b))
                 .font(.system(size: 8, weight: .bold, design: .monospaced))
                 .foregroundColor(color)
@@ -966,6 +1003,7 @@ struct QZCheatView: View {
         var parts: [String] = []
         if showName { parts.append(b.name.isEmpty ? "敌人" : b.name) }
         if showDist { parts.append(String(format: "%.0fm", b.dist)) }
+        if showTeam && b.team >= 0 { parts.append("队\(b.team)") }
         return parts.joined(separator: " ")
     }
 
@@ -1031,8 +1069,50 @@ struct QZCheatView: View {
                         distChip("800 m", 800)
                     }
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("框样式").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("方框", boxStyle == 0, QZ.cyan) { boxStyle = 0 }
+                        optChip("四角", boxStyle == 1, QZ.cyan) { boxStyle = 1 }
+                        optChip("圆角", boxStyle == 2, QZ.cyan) { boxStyle = 2 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("主题色").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("荧光绿", theme == 0, QZ.neon) { theme = 0 }
+                        optChip("冰蓝", theme == 1, QZ.cyan) { theme = 1 }
+                        optChip("电紫", theme == 2, QZ.violet) { theme = 2 }
+                        optChip("琥珀", theme == 3, QZ.amber) { theme = 3 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("线宽").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                        Spacer()
+                        Text(String(format: "%.1f", lineW))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(QZ.cyan)
+                    }
+                    Slider(value: $lineW, in: 1...3, step: 0.2).accentColor(QZ.cyan)
+                }
+                toggleRow("射线", "从屏幕顶部连到人", isOn: $ray, tint: QZ.violet)
+                toggleRow("队伍", "名字后面带队伍号", isOn: $showTeam)
             }
         }
+    }
+
+    private func optChip(_ t: String, _ sel: Bool, _ tint: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(sel ? Color.black : QZ.dim)
+                .frame(maxWidth: .infinity).padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(sel ? tint : Color.white.opacity(0.05))
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private func distChip(_ t: String, _ v: Double) -> some View {
