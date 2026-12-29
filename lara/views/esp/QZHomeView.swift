@@ -10,6 +10,7 @@ import Darwin
 struct QZHomeView: View {
     @EnvironmentObject private var mgr: laramgr
     @ObservedObject private var logger = globallogger
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("keepAlive") private var keepAlive: Bool = false
 
     @State private var refreshingProfile = false
@@ -82,6 +83,10 @@ struct QZHomeView: View {
         }
         .onChange(of: mgr.rcready) { ready in
             if ready { rcPid = mgr.rccall(name: "getpid") }
+        }
+        .onChange(of: scenePhase) { phase in
+            // 切到后台就把探针停掉，别让内核读悬在半路
+            if phase == .active { qz_probe_cancel(0) } else { qz_probe_cancel(1) }
         }
     }
 
@@ -485,32 +490,35 @@ struct QZHomeView: View {
         guard mgr.dsready else { probeMsg = "先启动内核"; return }
         if probeBusy { return }
         probeBusy = true
-        probeMsg = "只找和平精英（ShadowTrackerExtra）…"
+        qz_probe_cancel(0)
+        probeMsg = "查找中：先翻系统进程表，再进内核取指针…"
         DispatchQueue.global(qos: .userInitiated).async {
-            var buf = [CChar](repeating: 0, count: 64)
             var foundPid: Int32 = 0
             var msg = ""
 
-            qz_krw_verbose(0)
-            // 只认和平精英：精确进程名优先（ShadowTrackerExtra），找到即停
-            var pid: Int32 = 0
-            let hit = qz_find_game_proc(&pid, &buf, Int32(buf.count))
-            if hit == 1 && pid > 0 {
-                foundPid = pid
-                msg = "命中：\(String(cString: buf)) (PID \(pid))"
+            // 1) 系统进程表：瞬间出结果，零内核读
+            let list = qzListProcesses()
+            if let e = list.first(where: { $0.name.lowercased().contains("shadow") }) {
+                foundPid = e.pid
+                msg = "系统表命中：\(e.name) (PID \(e.pid))"
             }
+
+            // 2) 兜底：内核 allproc 链表按 shadow 关键字扫（每进程只读 16 字节名）
             if foundPid == 0 {
-                // 兜底：sysctl 进程表里按名字找（沙盒里可能被系统过滤）
-                let list = qzListProcesses()
-                let hits = list.filter { $0.name.lowercased().contains("shadow") }
-                if let first = hits.first {
-                    foundPid = first.pid
-                    msg = "sysctl 命中 \(first.name) (PID \(first.pid))"
+                var buf = [CChar](repeating: 0, count: 64)
+                var pid: Int32 = 0
+                qz_krw_verbose(0)
+                let hit = qz_find_game_proc(&pid, &buf, Int32(buf.count))
+                qz_krw_verbose(1)
+                if qz_probe_cancelled() != 0 {
+                    msg = "已中止：切到后台了"
+                } else if hit == 1 && pid > 0 {
+                    foundPid = pid
+                    msg = "内核链表命中：\(String(cString: buf)) (PID \(pid))"
                 } else {
-                    msg = "没找到和平精英：确认游戏正开着（ShadowTrackerExtra）"
+                    msg = "没找到和平精英：确认游戏正开着（进程名 ShadowTrackerExtra）"
                 }
             }
-            qz_krw_verbose(1)
 
             DispatchQueue.main.async {
                 gamePid = foundPid
