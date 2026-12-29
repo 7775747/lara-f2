@@ -176,6 +176,14 @@ class Logger: ObservableObject {
         }
     }
 
+    /// 全部日志（优先读 lara.log 文件，读不到就用内存里的 logs）
+    func allLogText() -> String {
+        if let url = logfileurl, let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty {
+            return text
+        }
+        return logs.joined(separator: "\n")
+    }
+
     func clear() {
         DispatchQueue.main.async {
             self.logs.removeAll()
