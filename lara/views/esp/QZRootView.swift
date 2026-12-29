@@ -7,6 +7,7 @@ import SwiftUI
 import UIKit
 import Combine
 import Darwin
+import QuartzCore
 
 struct QZRootView: View {
     @EnvironmentObject private var mgr: laramgr
@@ -96,6 +97,11 @@ final class QZCheatEngine: ObservableObject {
     private var busy = false
     private var lastScan: TimeInterval = 0
     private var kernelReady = false
+    private var failCount = 0
+    private var screenScale = 3.0
+    private var ovHandle: UInt64 = 0
+    private var ovReady = false
+    private var lastOverlayTry: TimeInterval = 0
 
     // MARK: 控制（主线程调用）
 
@@ -128,6 +134,11 @@ final class QZCheatEngine: ObservableObject {
     func stop() {
         timer?.cancel()
         timer = nil
+        if ovReady, let proc = laramgr.shared.sbProc {
+            qz_ov_destroy(proc, ovHandle)
+        }
+        ovReady = false
+        ovHandle = 0
         phase = .idle
         status = "已停止"
         detail = "再点「一键开启」重新待命"
@@ -144,12 +155,9 @@ final class QZCheatEngine: ObservableObject {
         detail = "现在去开和平精英，进游戏自动出框"
         let ud = UserDefaults.standard
         let keep = ud.object(forKey: "qcKeepAlive") == nil ? true : ud.bool(forKey: "qcKeepAlive")
-        if keep {
-            qzAutoMode = true
-            if !kaenabled { toggleka() }
-        } else {
-            qzAutoMode = false
-        }
+        // 待命/运行期间一直跳过后台挂起（穿透切到游戏、RemoteCall 要一直活着）
+        qzAutoMode = true
+        if keep && !kaenabled { toggleka() }
         carrier = laramgr.shared.mteSafeMode ? "socket 载体" : (laramgr.shared.mteDegradedMode ? "ANE 直读" : "—")
         lastNote = ""
         startTimer()
@@ -191,26 +199,81 @@ final class QZCheatEngine: ObservableObject {
     private func startTimer() {
         timer?.cancel()
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 0.3, repeating: 1.0)
+        t.schedule(deadline: .now() + 0.2, repeating: 0.008)
         t.setEventHandler { [weak self] in self?.tick() }
         t.resume()
         timer = t
     }
 
-    // MARK: 每秒 tick
+    // MARK: 帧循环（1-120 帧）
 
     private func tick() {
         if !kernelReady || phase == .idle || phase == .injecting { return }
-        let ud = UserDefaults.standard
-        let raw = ud.object(forKey: "qcInterval") == nil ? 2.0 : ud.double(forKey: "qcInterval")
-        let interval = max(1.0, min(5.0, raw))
-        let now = Date().timeIntervalSince1970
-        if phase == .running && now - lastScan < interval { return }
         if busy { return }
+        let now = CACurrentMediaTime()
+        if phase == .armed {
+            if now - lastScan < 1.0 { return }
+            lastScan = now
+            busy = true
+            defer { busy = false }
+            pickAndAttach()
+            return
+        }
+        guard phase == .running else { return }
+        let ud = UserDefaults.standard
+        let rawFps = ud.object(forKey: "qcFps") == nil ? 30.0 : ud.double(forKey: "qcFps")
+        let fps = max(1.0, min(120.0, rawFps))
+        if now - lastScan < 1.0 / fps { return }
+        lastScan = now
         busy = true
         defer { busy = false }
+        guard pid != 0, pmap != 0, base != 0 else { return }
 
-        // 找游戏进程：先系统进程表（零内核读），表空就内核 allproc 兜底
+        var arr = [qz_box_t](repeating: qz_box_t(), count: 32)
+        let n = Int(qz_live_boxes(pid, pmap, base, &arr, 32))
+        if n < 0 {
+            failCount += 1
+            if failCount >= 60 {
+                failCount = 0
+                resetGame()
+                DispatchQueue.main.async {
+                    self.phase = .armed
+                    self.status = "游戏断开了 · 继续待命"
+                    self.detail = "再开和平精英，自动接上"
+                    self.hits = []
+                    self.hitCount = 0
+                }
+            }
+            return
+        }
+        failCount = 0
+
+        var boxes: [QZBox] = []
+        boxes.reserveCapacity(n)
+        for i in 0..<n {
+            var b = arr[i]
+            let nm: String = withUnsafePointer(to: &b.name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: 24) { String(cString: $0) }
+            }
+            let dist = Double(b.dist)
+            let h = max(60.0, min(240.0, 6000.0 / max(dist, 8.0)))
+            let w = max(30.0, h * 0.45)
+            let rect = CGRect(x: Double(b.sx) - w / 2, y: Double(b.sy) - h, width: w, height: h)
+            boxes.append(QZBox(id: b.addr, rect: rect, name: nm,
+                               hp: Double(b.hp), hpMax: Double(b.hpmax), dist: dist,
+                               enemy: b.enemy != 0, isSelf: b.is_self != 0, team: b.team))
+        }
+        boxes.sort { $0.dist < $1.dist }
+        DispatchQueue.main.async {
+            self.hits = boxes
+            self.hitCount = boxes.count
+            self.lastNote = "屏内 \(boxes.count) 人"
+        }
+        pushOverlay(boxes)
+    }
+
+    // 待命时每秒找一次游戏进程 → 挂接 → 读基址
+    private func pickAndAttach() {
         var gpid: Int32 = 0
         let list = qzListProcesses()
         if let hit = list.first(where: { $0.name.lowercased().hasPrefix("shadowtracker") }) {
@@ -223,81 +286,112 @@ final class QZCheatEngine: ObservableObject {
             qz_krw_verbose(1)
             if found == 1 && p > 0 { gpid = p }
         }
-
         if gpid == 0 {
             if pid != 0 { resetGame() }
             DispatchQueue.main.async {
-                if self.phase == .running {
-                    self.phase = .armed
-                    self.status = "游戏关掉了 · 继续待命"
-                    self.detail = "再开和平精英，自动接上"
-                }
                 self.hits = []
                 self.hitCount = 0
             }
             return
         }
-
-        // 新进程 / 首次 → 挂接 + 读基址
-        if gpid != pid || pmap == 0 || base == 0 {
-            var pm: UInt64 = 0
-            qz_krw_verbose(0)
-            let rc1 = Int(krw_pid_pmap(UInt32(gpid), &pm))
-            qz_krw_verbose(1)
-            guard rc1 == 0, pm != 0 else {
-                DispatchQueue.main.async { self.detail = "挂接失败 rc=\(rc1)，下一秒重试" }
-                return
-            }
-            var b: UInt64 = 0
-            var sz: UInt64 = 0
-            qz_krw_verbose(0)
-            let rc2 = Int(qz_find_main_image(UInt32(gpid), pm, &b, &sz))
-            qz_krw_verbose(1)
-            guard rc2 == 1, b != 0 else {
-                DispatchQueue.main.async { self.detail = "读基址失败 rc=\(rc2)，下一秒重试" }
-                return
-            }
-            pid = gpid
-            pmap = pm
-            base = b
-            let notify = ud.object(forKey: "qcNotify") == nil ? true : ud.bool(forKey: "qcNotify")
-            DispatchQueue.main.async {
-                self.gamePid = gpid
-                self.phase = .running
-                self.status = "运行中 · 已接上"
-                self.detail = "PID \(gpid) · 每 \(Int(interval)) 秒扫一次"
-                if notify { QZNotifier.shared.send("已接上和平精英，开始出框", title: "轻舟一键外挂") }
-            }
+        var pm: UInt64 = 0
+        qz_krw_verbose(0)
+        let rc1 = Int(krw_pid_pmap(UInt32(gpid), &pm))
+        qz_krw_verbose(1)
+        guard rc1 == 0, pm != 0 else {
+            DispatchQueue.main.async { self.detail = "挂接失败 rc=\(rc1)，下一秒重试" }
+            return
         }
+        var b: UInt64 = 0
+        var sz: UInt64 = 0
+        qz_krw_verbose(0)
+        let rc2 = Int(qz_find_main_image(UInt32(gpid), pm, &b, &sz))
+        qz_krw_verbose(1)
+        guard rc2 == 1, b != 0 else {
+            DispatchQueue.main.async { self.detail = "读基址失败 rc=\(rc2)，下一秒重试" }
+            return
+        }
+        pid = gpid
+        pmap = pm
+        base = b
 
-        // 屏幕像素尺寸要在主线程取
-        var scw = 0.0, sch = 0.0
+        var scw = 0.0, sch = 0.0, ss = 3.0
         DispatchQueue.main.sync {
-            let sb = UIScreen.main.bounds
-            let ss = UIScreen.main.scale
-            scw = Double(max(sb.width, sb.height) * ss)
-            sch = Double(min(sb.width, sb.height) * ss)
+            let sbd = UIScreen.main.bounds
+            let sc = UIScreen.main.scale
+            scw = Double(max(sbd.width, sbd.height) * sc)
+            sch = Double(min(sbd.width, sbd.height) * sc)
+            ss = Double(sc)
         }
+        screenScale = ss
         qz_set_screen(scw, sch)
 
-        qz_krw_verbose(0)
-        qz_krw_silent(1)
-        let rc = qz_one_shot(UInt32(pid), pmap, base)
-        if rc == 0 { _ = qz_probe_w2s(UInt32(pid), pmap, base) }
-        qz_krw_silent(0)
-        qz_krw_verbose(1)
-        lastScan = Date().timeIntervalSince1970
-
-        // 等日志从管道落盘，不然这一轮 [w2s] 行可能还没进 lara.log
-        usleep(300_000)
-        let lines = QZCheatEngine.tailLines(bytes: 96 * 1024)
-        let parsed = QZCheatEngine.parse(lines: lines, screenW: scw, screenH: sch)
+        let ud = UserDefaults.standard
+        let notify = ud.object(forKey: "qcNotify") == nil ? true : ud.bool(forKey: "qcNotify")
         DispatchQueue.main.async {
             self.screenW = scw
             self.screenH = sch
-            self.hits = parsed.boxes
-            self.hitCount = parsed.boxes.count
-            self.lastNote = parsed.note
+            self.gamePid = gpid
+            self.phase = .running
+            self.status = "运行中 · 已接上"
+            self.detail = "PID \(gpid)"
+            self.lastScan = 0
+            if notify { QZNotifier.shared.send("已接上和平精英，开始出框", title: "轻舟一键外挂") }
+        }
+    }
+
+    // MARK: 悬浮窗推送
+
+    private func pushOverlay(_ boxes: [QZBox]) {
+        let ud = UserDefaults.standard
+        let on = ud.object(forKey: "qcOverlay") == nil ? true : ud.bool(forKey: "qcOverlay")
+        if !on { return }
+        guard let proc = laramgr.shared.sbProc, laramgr.shared.rcready, ovReady else {
+            requestOverlay()
+            return
+        }
+        let onlyEnemy = ud.bool(forKey: "qcOnlyEnemy")
+        let maxDist = ud.double(forKey: "qcMaxDist")
+        var rects: [Float] = []
+        rects.reserveCapacity(boxes.count * 4)
+        let sc = Float(screenScale > 0 ? screenScale : 3.0)
+        for b in boxes {
+            if onlyEnemy && !b.enemy { continue }
+            if maxDist > 0 && b.dist > maxDist { continue }
+            rects.append(Float(b.rect.minX) / sc)
+            rects.append(Float(b.rect.minY) / sc)
+            rects.append(Float(b.rect.width) / sc)
+            rects.append(Float(b.rect.height) / sc)
+        }
+        let cnt = Int32(rects.count / 4)
+        _ = qz_ov_update(proc, ovHandle, rects, cnt)
+    }
+
+    private func requestOverlay() {
+        if ovReady { return }
+        let now = CACurrentMediaTime()
+        if now - lastOverlayTry < 3 { return }
+        lastOverlayTry = now
+        DispatchQueue.main.async {
+            let m = laramgr.shared
+            guard m.dsready else { return }
+            if m.rcready, let proc = m.sbProc {
+                let h = qz_ov_create(proc, 32)
+                if h != 0 {
+                    self.ovHandle = h
+                    self.ovReady = true
+                    self.detail = "悬浮窗已挂上（看游戏画面）"
+                } else {
+                    self.detail = "悬浮窗创建失败（远端没回话）"
+                }
+            } else if !m.rcrunning {
+                self.detail = "正在连 SpringBoard（RemoteCall）…"
+                m.rcinit(process: "SpringBoard") { ok in
+                    if ok { self.lastOverlayTry = 0 } else {
+                        DispatchQueue.main.async { self.detail = "RemoteCall 初始化失败（见日志）" }
+                    }
+                }
+            }
         }
     }
 
@@ -630,7 +724,8 @@ struct QZCheatSettingsView: View {
     @AppStorage("qcShowDist") private var showDist = true
     @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
     @AppStorage("qcMaxDist") private var maxDist = 0.0
-    @AppStorage("qcInterval") private var interval = 2.0
+    @AppStorage("qcFps") private var fps = 30.0
+    @AppStorage("qcOverlay") private var overlayOn = true
     @AppStorage("qcAutoWait") private var autoWait = true
     @AppStorage("qcKeepAlive") private var keepAlive = true
     @AppStorage("qcNotify") private var notify = true
@@ -653,8 +748,16 @@ struct QZCheatSettingsView: View {
                     }
                 }
 
-                Section("扫描") {
-                    Stepper("扫描间隔 \(Int(interval)) 秒", value: $interval, in: 1...5, step: 1)
+                Section("性能") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("刷新率")
+                            Spacer()
+                            Text("\(Int(fps)) 帧/秒").foregroundColor(QZ.dim)
+                        }
+                        Slider(value: $fps, in: 1...120, step: 1)
+                    }
+                    Toggle("游戏内悬浮窗", isOn: $overlayOn)
                     Toggle("没开游戏先待命", isOn: $autoWait)
                     Toggle("接上时通知", isOn: $notify)
                 }
