@@ -34,18 +34,10 @@ struct QZBackground: View {
     var tint: Color = QZ.neon
 
     var body: some View {
+        // 扁平深色底：去掉光晕/模糊，干净利落
         ZStack {
-            LinearGradient(colors: [QZ.bgTop, QZ.bgBottom], startPoint: .top, endPoint: .bottom)
-            Circle()
-                .fill(tint.opacity(0.16))
-                .frame(width: 340, height: 340)
-                .blur(radius: 120)
-                .offset(x: -130, y: -280)
-            Circle()
-                .fill(QZ.violet.opacity(0.15))
-                .frame(width: 380, height: 380)
-                .blur(radius: 130)
-                .offset(x: 150, y: 320)
+            Color(red: 0.045, green: 0.048, blue: 0.056)
+            LinearGradient(colors: [Color.white.opacity(0.03), Color.clear], startPoint: .top, endPoint: .center)
         }
         .ignoresSafeArea()
     }
@@ -75,21 +67,21 @@ struct QZPanel<Content: View>: View {
                             .foregroundColor(tint)
                     }
                     Text(title)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundColor(QZ.dim)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(QZ.faint)
                     Spacer()
                 }
             }
             content()
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.white.opacity(0.045))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(0.035))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.085), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
                 )
         )
     }
@@ -167,23 +159,15 @@ struct QZPrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .bold, design: .rounded))
+            .font(.system(size: 16, weight: .bold))
             .foregroundColor(Color.black.opacity(0.92))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
+            .padding(.vertical, 14)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [tint, tint.opacity(0.68)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(tint)
             )
-            .shadow(color: tint.opacity(configuration.isPressed ? 0.18 : 0.5), radius: 16, y: 5)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -193,12 +177,12 @@ struct QZGhostButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundColor(tint)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.white.opacity(configuration.isPressed ? 0.10 : 0.045))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
