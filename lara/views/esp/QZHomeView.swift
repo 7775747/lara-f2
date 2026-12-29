@@ -416,7 +416,7 @@ struct QZHomeView: View {
                 Button {
                     tryDSOffsets()
                 } label: {
-                    Text("试偏移（小糊涂）")
+                    Text("试偏移（小糊涂+引擎追索）")
                 }
                 .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
                 .disabled(!mgr.dsready || probeBusy)
@@ -685,6 +685,7 @@ struct QZHomeView: View {
             qz_krw_verbose(0)
             qz_krw_silent(1)
             let rc = Int(qz_try_ds_offsets(UInt32(pid), pmap, base))
+            _ = qz_try_gy_candidates(UInt32(pid), pmap, base)
             qz_krw_silent(0)
             qz_krw_verbose(1)
             DispatchQueue.main.async {
