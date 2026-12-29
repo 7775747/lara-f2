@@ -26,6 +26,8 @@ struct QZHomeView: View {
     @State private var imageMsg = ""
     @State private var gameRunning: Bool? = nil
     @State private var gameName: String = ""
+    @State private var gameBase: UInt64 = 0
+    @State private var tryMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -410,6 +412,23 @@ struct QZHomeView: View {
                 }
             }
 
+            if gameBase != 0 {
+                Button {
+                    tryDSOffsets()
+                } label: {
+                    Text("试偏移（小糊涂）")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !tryMsg.isEmpty {
+                    Text(tryMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             if !probeMsg.isEmpty {
                 Text(probeMsg)
                     .font(.system(size: 11, design: .monospaced))
@@ -641,6 +660,26 @@ struct QZHomeView: View {
         }
     }
 
+    private func tryDSOffsets() {
+        guard mgr.dsready else { tryMsg = "先启动内核"; return }
+        guard gamePid > 0, gamePmap != 0, gameBase != 0 else { tryMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        tryMsg = "正在拿小糊涂的偏移试读…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            let rc = Int(qz_try_ds_offsets(UInt32(pid), pmap, base))
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                tryMsg = rc == 0 ? "试完：详细数字看「运行日志」里的 [try] 行" : "试偏移失败 rc=\(rc)"
+                probeBusy = false
+            }
+        }
+    }
+
     private func readGameImage() {
         guard mgr.dsready else { imageMsg = "先启动内核"; return }
         guard gamePid > 0, gamePmap != 0 else { imageMsg = "先查找进程并挂接"; return }
@@ -672,6 +711,7 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 if rc == 1 && base != 0 {
+                    gameBase = base
                     imageMsg = String(format: "主程序基址 0x%llx · %.1f MB · 头 0xfeedfacf ✓", base, Double(size) / 1048576.0) + segNote
                 } else {
                     imageMsg = "没读到主程序头 rc=\(rc)"
