@@ -676,7 +676,11 @@ struct QZCheatView: View {
                 VStack(spacing: 14) {
                     header
                     statusCard
-                    mainButton
+                    if eng.phase == .injecting {
+                        injectRing
+                    } else {
+                        mainButton
+                    }
                     moduleGrid
                     if showPreview { previewCard }
                     moduleTabs
@@ -811,6 +815,44 @@ struct QZCheatView: View {
                 }
                 .buttonStyle(QZPrimaryButtonStyle(tint: QZ.neon))
             }
+        }
+    }
+
+    // MARK: 注入圆环进度
+
+    private var injectRing: some View {
+        QZPanel {
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.07), lineWidth: 11)
+                        .frame(width: 176, height: 176)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(max(0.015, min(1.0, mgr.dsprogress))))
+                        .stroke(
+                            AngularGradient(colors: [QZ.neon, QZ.cyan, QZ.violet, QZ.neon], center: .center),
+                            style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                        )
+                        .frame(width: 176, height: 176)
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeInOut(duration: 0.35), value: mgr.dsprogress)
+                    VStack(spacing: 3) {
+                        Text("\(Int(mgr.dsprogress * 100))%")
+                            .font(.system(size: 36, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("注入中")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(QZ.neon)
+                    }
+                }
+                Text(mgr.dsstatus.isEmpty ? "准备注入…" : mgr.dsstatus)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(QZ.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
         }
     }
 
