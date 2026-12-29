@@ -1405,6 +1405,10 @@ struct QZCheatView: View {
                     }
                 }
                 HStack(spacing: 8) {
+                    smallButton("重扫偏移", QZ.neon) {
+                        let rc = qz_off_scan(UInt32(pid), pmap, base)
+                        sysMsg = rc == 0 ? "偏移扫描完成（看 [upd] 日志）" : "扫描失败 rc=\(rc)"
+                    }
                     smallButton("重试载体", QZ.violet) {
                         eng.retryCarrierNow { ok in sysMsg = ok ? "socket 载体起来了" : "还是没起来（看日志）" }
                     }
