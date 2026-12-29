@@ -149,6 +149,29 @@ final class QZCheatEngine: ObservableObject {
         qzAutoMode = false
     }
 
+    /// 还原内核 socket 队列（防 App 被杀时 sbflush panic）；断开后要重开 App 才能再扫
+    func safeDisconnect() {
+        timer?.cancel()
+        timer = nil
+        if ovReady, let proc = laramgr.shared.sbProc {
+            qz_ov_destroy(proc, ovHandle)
+        }
+        ovReady = false
+        ovHandle = 0
+        phase = .idle
+        status = "已断开"
+        detail = "正在还原 socket 队列…"
+        hits = []
+        hitCount = 0
+        qzAutoMode = false
+        queue.async { [weak self] in
+            ds_suspend_carrier()
+            DispatchQueue.main.async {
+                self?.detail = "socket 队列已还原，现在退出 App 安全"
+            }
+        }
+    }
+
     // MARK: 待命
 
     private func arm() {
@@ -803,6 +826,10 @@ struct QZCheatSettingsView: View {
                     Button("复制诊断日志") {
                         UIPasteboard.general.string = eng.diagnosticsText()
                         retryMsg = "诊断日志已复制（贴给我）"
+                    }
+                    Button("安全断开（还原 socket 队列）") {
+                        eng.safeDisconnect()
+                        retryMsg = "已断开：现在退出 App / 装新包都安全"
                     }
                 }
             }
