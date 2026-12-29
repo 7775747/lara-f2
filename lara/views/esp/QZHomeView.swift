@@ -35,6 +35,7 @@ struct QZHomeView: View {
     @State private var acMsg: String = ""
     @State private var chMsg: String = ""
     @State private var cvMsg: String = ""
+    @State private var sfMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -544,6 +545,21 @@ struct QZHomeView: View {
                         .foregroundColor(QZ.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Button {
+                    probeSelf()
+                } label: {
+                    Text("找自己+相机（PlayerController）")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !sfMsg.isEmpty {
+                    Text(sfMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -962,6 +978,28 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 cvMsg = rc == 0 ? "念完：看「运行日志」的 [cv] / [nm] / [dw] CH2 行" : "念人物字段失败 rc=\(rc)"
+                probeBusy = false
+            }
+        }
+    }
+
+    private func probeSelf() {
+        guard mgr.dsready else { sfMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { sfMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        sfMsg = "正在找自己+相机（PlayerController）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_probe_self(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                sfMsg = rc == 0 ? "跑完：看「运行日志」的 [sf] / [dw] PC / [dw] CAM 行" : "找自己失败 rc=\(rc)"
                 probeBusy = false
             }
         }
