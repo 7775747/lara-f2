@@ -362,6 +362,10 @@ struct QZHomeView: View {
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(QZ.dim)
             }
+
+            Text("探针只用第一步的内核读写：不碰远程调用（SpringBoard），也不用沙盒逃逸。")
+                .font(.system(size: 10))
+                .foregroundColor(QZ.faint)
         }
     }
 
@@ -460,6 +464,21 @@ struct QZHomeView: View {
     }
 
     private func findGameProcess() {
+        guard mgr.dsready else { probeMsg = "先启动内核"; return }
+
+        // 1) 纯内核：走 allproc 链表按名字片段找（不用 sysctl，不用沙盒逃逸）
+        var buf = [CChar](repeating: 0, count: 64)
+        for key in ["pubg", "tmgp", "peace", "gamefor"] {
+            var pid: Int32 = 0
+            let hit = qz_find_proc_like(key, &pid, &buf, Int32(buf.count))
+            if hit == 1 && pid > 0 {
+                gamePid = pid
+                probeMsg = "内核链表命中：\(String(cString: buf)) (PID \(pid))"
+                return
+            }
+        }
+
+        // 2) 兜底：sysctl 进程表（沙盒里可能被系统过滤）
         let list = qzListProcesses()
         let keys = ["pubg", "tmgp", "peace", "gamefor", "ue4", "nrc"]
         let hits = list.filter { entry in
@@ -468,9 +487,9 @@ struct QZHomeView: View {
         }
         if let first = hits.first {
             gamePid = first.pid
-            probeMsg = "命中 \(hits.count) 个 · 选中 \(first.name) (PID \(first.pid))"
+            probeMsg = "sysctl 命中 \(hits.count) 个 · 选中 \(first.name) (PID \(first.pid))"
         } else {
-            probeMsg = "进程表 \(list.count) 条，未匹配到 pubg/tmgp 关键字"
+            probeMsg = "allproc 与 sysctl 都没匹配到（sysctl \(list.count) 条）"
         }
     }
 
