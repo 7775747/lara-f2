@@ -20,6 +20,7 @@ struct QZHomeView: View {
     @State private var rcPid: UInt64 = 0
     @State private var confirmRC = false
     @State private var copiedNote = ""
+    @State private var probeBusy = false
 
     // MARK: - 状态映射
 
@@ -363,6 +364,23 @@ struct QZHomeView: View {
                     .foregroundColor(QZ.dim)
             }
 
+            if probeBusy {
+                HStack(spacing: 6) {
+                    ProgressView().scaleEffect(0.6)
+                    Text("后台跑探针，界面可以继续点")
+                        .font(.system(size: 10))
+                        .foregroundColor(QZ.faint)
+                }
+            }
+
+            Button {
+                dumpAllProcs()
+            } label: {
+                Text("列出全部进程名（诊断）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
+            .disabled(!mgr.dsready || probeBusy)
+
             Text("探针只用第一步的内核读写：不碰远程调用（SpringBoard），也不用沙盒逃逸。")
                 .font(.system(size: 10))
                 .foregroundColor(QZ.faint)
@@ -445,63 +463,113 @@ struct QZHomeView: View {
         }
     }
 
+    // 探针统一放后台队列跑：内核读在这台机上一次 2.2 ms，主线程跑会卡界面
     private func runSelfTest() {
-        guard mgr.dsready else {
-            selftestMsg = "先启动内核"
-            return
-        }
-        let p = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
-        defer { p.deallocate() }
-        let magic: UInt64 = 0x515A455350540001
-        p.pointee = magic
-        var got: UInt64 = 0
-        let rc = Int(krw_pid_read(UInt32(getpid()), UInt64(UInt(bitPattern: p)), &got, MemoryLayout<UInt64>.size))
-        if rc == 0 && got == magic {
-            selftestMsg = String(format: "OK · 读回 0x%llx", got)
-        } else {
-            selftestMsg = String(format: "失败 rc=%d got=0x%llx", rc, got)
+        guard mgr.dsready else { selftestMsg = "先启动内核"; return }
+        if probeBusy { return }
+        probeBusy = true
+        selftestMsg = "自检中…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let p = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
+            p.pointee = 0x515A455350540001
+            var got: UInt64 = 0
+            qz_krw_verbose(0)   // 关掉逐次 kread 的日志，避免把 stdout 管道灌满
+            let rc = Int(krw_pid_read(UInt32(getpid()), UInt64(UInt(bitPattern: p)), &got, MemoryLayout<UInt64>.size))
+            qz_krw_verbose(1)
+            p.deallocate()
+            let magic: UInt64 = 0x515A455350540001
+            DispatchQueue.main.async {
+                if rc == 0 && got == magic {
+                    selftestMsg = String(format: "OK · 读回 0x%llx", got)
+                } else {
+                    selftestMsg = String(format: "失败 rc=%d got=0x%llx", rc, got)
+                }
+                probeBusy = false
+            }
         }
     }
 
     private func findGameProcess() {
         guard mgr.dsready else { probeMsg = "先启动内核"; return }
+        if probeBusy { return }
+        probeBusy = true
+        probeMsg = "查找中…（allproc 链表逐个翻，几秒）"
+        DispatchQueue.global(qos: .userInitiated).async {
+            var buf = [CChar](repeating: 0, count: 64)
+            var foundPid: Int32 = 0
+            var msg = ""
 
-        // 1) 纯内核：走 allproc 链表按名字片段找（不用 sysctl，不用沙盒逃逸）
-        var buf = [CChar](repeating: 0, count: 64)
-        for key in ["pubg", "tmgp", "peace", "gamefor"] {
-            var pid: Int32 = 0
-            let hit = qz_find_proc_like(key, &pid, &buf, Int32(buf.count))
-            if hit == 1 && pid > 0 {
-                gamePid = pid
-                probeMsg = "内核链表命中：\(String(cString: buf)) (PID \(pid))"
-                return
+            qz_krw_verbose(0)
+            for key in ["pubg", "tmgp", "peace", "gamefor"] {
+                var pid: Int32 = 0
+                let hit = qz_find_proc_like(key, &pid, &buf, Int32(buf.count))
+                if hit == 1 && pid > 0 {
+                    foundPid = pid
+                    msg = "内核链表命中：\(String(cString: buf)) (PID \(pid))"
+                    break
+                }
             }
-        }
+            if foundPid == 0 {
+                // 兜底：sysctl 进程表（沙盒里可能被系统过滤）
+                let list = qzListProcesses()
+                let keys = ["pubg", "tmgp", "peace", "gamefor", "ue4", "nrc"]
+                let hits = list.filter { entry in
+                    let n = entry.name.lowercased()
+                    return keys.contains { n.contains($0) }
+                }
+                if let first = hits.first {
+                    foundPid = first.pid
+                    msg = "sysctl 命中 \(hits.count) 个 · 选中 \(first.name) (PID \(first.pid))"
+                } else {
+                    msg = "allproc 与 sysctl 都没匹配到（sysctl \(list.count) 条）"
+                }
+            }
+            qz_krw_verbose(1)
 
-        // 2) 兜底：sysctl 进程表（沙盒里可能被系统过滤）
-        let list = qzListProcesses()
-        let keys = ["pubg", "tmgp", "peace", "gamefor", "ue4", "nrc"]
-        let hits = list.filter { entry in
-            let n = entry.name.lowercased()
-            return keys.contains { n.contains($0) }
-        }
-        if let first = hits.first {
-            gamePid = first.pid
-            probeMsg = "sysctl 命中 \(hits.count) 个 · 选中 \(first.name) (PID \(first.pid))"
-        } else {
-            probeMsg = "allproc 与 sysctl 都没匹配到（sysctl \(list.count) 条）"
+            DispatchQueue.main.async {
+                gamePid = foundPid
+                probeMsg = msg
+                probeBusy = false
+            }
         }
     }
 
     private func attachGame() {
         guard mgr.dsready else { probeMsg = "先启动内核"; return }
         guard gamePid > 0 else { probeMsg = "先查找进程"; return }
-        var pmap: UInt64 = 0
-        let rc = Int(krw_pid_pmap(UInt32(gamePid), &pmap))
-        if rc == 0 && pmap != 0 {
-            probeMsg = String(format: "已挂接 PID %d · pmap 0x%llx", gamePid, pmap)
-        } else {
-            probeMsg = "挂接失败 rc=\(rc)"
+        if probeBusy { return }
+        probeBusy = true
+        probeMsg = "挂接中…"
+        let pid = gamePid
+        DispatchQueue.global(qos: .userInitiated).async {
+            var pmap: UInt64 = 0
+            qz_krw_verbose(0)
+            let rc = Int(krw_pid_pmap(UInt32(pid), &pmap))
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                if rc == 0 && pmap != 0 {
+                    probeMsg = String(format: "已挂接 PID %d · pmap 0x%llx", pid, pmap)
+                } else {
+                    probeMsg = "挂接失败 rc=\(rc)"
+                }
+                probeBusy = false
+            }
+        }
+    }
+
+    private func dumpAllProcs() {
+        guard mgr.dsready else { return }
+        if probeBusy { return }
+        probeBusy = true
+        probeMsg = "正在列进程名…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            let n = Int(qz_dump_procs())
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                probeMsg = "已列 \(n) 个进程名，见下方「运行日志」里的 [procs] 行"
+                probeBusy = false
+            }
         }
     }
 }
