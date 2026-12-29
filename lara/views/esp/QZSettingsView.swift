@@ -13,6 +13,10 @@ struct QZSettingsView: View {
 
     private var accent: Color { QZ.accent(cfg.theme) }
 
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0"
+    }
+
     var body: some View {
         ZStack {
             QZBackground(tint: QZ.violet)
@@ -67,7 +71,7 @@ struct QZSettingsView: View {
                     Text("轻舟视界")
                         .font(.system(size: 18, weight: .heavy, design: .rounded))
                         .foregroundColor(QZ.text)
-                    Text("版本 \(Bundle.main.infoDictionary?[\"CFBundleShortVersionString\"] as? String ?? \"2.0\")")
+                    Text("版本 \(appVersion)")
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundColor(QZ.dim)
                     Text("和平精英 · 内核绘制工具")
