@@ -1,0 +1,33 @@
+name: ios-cheat
+on:
+  workflow_dispatch:
+
+jobs:
+  build-cheat:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Rename app to cheat name
+        run: |
+          sed -i '' 's#<string>轻舟一键偏移抓取数据</string>#<string>计算器</string>#' lara/Info.plist
+          sed -i '' 's#<string>轻舟视界 · 作者：轻舟 QQ 3897925219</string>#<string>Calculator</string>#' lara/Info.plist
+      - name: Build app
+        run: |
+          set -o pipefail
+          SCHEME=$(xcodebuild -list -project lara.xcodeproj -json | python3 -c "import json,sys; print(json.load(sys.stdin)['project']['schemes'][0])")
+          echo "SCHEME=$SCHEME"
+          xcodebuild -project lara.xcodeproj -scheme "$SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) CHEAT_MODE' PRODUCT_BUNDLE_IDENTIFIER=com.sys.calculator PRODUCT_NAME=Calculator build
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry QingzhouCheat.ipa Payload
+          ls -l QingzhouCheat.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QingzhouCheat
+          path: QingzhouCheat.ipa
