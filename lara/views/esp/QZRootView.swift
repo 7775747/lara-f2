@@ -12,10 +12,18 @@ import QuartzCore
 struct QZRootView: View {
     @EnvironmentObject private var mgr: laramgr
     @State private var tab: Int = 0
+    @AppStorage("qcDecoy") private var decoy = false
+    @State private var unlocked = false
 
     var body: some View {
 #if CHEAT_MODE
-        QZCheatView()
+        Group {
+            if decoy && !unlocked {
+                QZCalculatorView { unlocked = true }
+            } else {
+                QZCheatView()
+            }
+        }
 #else
         TabView(selection: $tab) {
             QZHomeView()
@@ -700,13 +708,21 @@ struct QZCheatView: View {
     @AppStorage("qcHpStyle") private var hpStyle = 0
     @AppStorage("qcHpThick") private var hpThick = 3.0
     @AppStorage("qcHpColor") private var hpColorIdx = 0
+    @AppStorage("qcBoxMat") private var boxMat = 0
+    @AppStorage("qcHpMat") private var hpMat = 0
+    @AppStorage("qcShowHpPct") private var showHpPct = false
+    @AppStorage("qcDecoy") private var decoy = false
+    @AppStorage("qcDecoyCode") private var decoyCode = "248163"
+    @AppStorage("qcBgTheme") private var bgTheme = 2
+    @AppStorage("qcLang") private var langMode = 0
 
     @State private var tab = 0
     @State private var showImport = false
     @State private var profileMsg = ""
     @State private var sysMsg = ""
 
-    private let tabs = ["绘制", "性能", "隐身", "后台", "系统"]
+    private let tabs = ["绘制", "性能", "防检", "后台", "系统"]
+    private let tabIcons = ["scope", "speedometer", "shield.lefthalf.filled", "moon.stars.fill", "gearshape.fill"]
 
     private var shown: [QZBox] {
         eng.hits.filter { b in
@@ -1040,6 +1056,21 @@ struct QZCheatView: View {
                 .position(x: cx, y: topY + h / 2)
         }
 
+        if boxMat == 1 {
+            Rectangle().stroke(color.opacity(0.85), lineWidth: lw + 1.5)
+                .frame(width: w + 3, height: h + 3)
+                .position(x: cx, y: topY + h / 2)
+                .blur(radius: 3.5)
+        } else if boxMat == 2 {
+            Rectangle().stroke(Color.white.opacity(0.35), lineWidth: 1)
+                .frame(width: w - 2, height: h - 2)
+                .position(x: cx, y: topY + h / 2)
+        } else if boxMat == 3 {
+            Rectangle().stroke(color.opacity(0.6), lineWidth: max(1, lw - 0.6))
+                .frame(width: w - 4, height: h - 4)
+                .position(x: cx, y: topY + h / 2)
+        }
+
         if teamStyle == 2 && b.team >= 0 {
             Circle().fill(teamColor(b.team)).frame(width: 7, height: 7)
                 .position(x: cx - w / 2 - 7, y: topY + 7)
@@ -1056,6 +1087,7 @@ struct QZCheatView: View {
                 Rectangle().fill(hpCol)
                     .frame(width: th, height: max(1, h * frac))
                     .position(x: cx - w / 2 - th / 2 - 2, y: bottomY - max(1, h * frac) / 2)
+                    .shadow(color: hpMat == 1 ? hpCol : .clear, radius: hpMat == 1 ? 3 : 0)
                 if hpStyle == 1 {
                     ForEach(1..<4, id: \.self) { k in
                         Rectangle().fill(Color.black.opacity(0.9))
@@ -1070,6 +1102,7 @@ struct QZCheatView: View {
                 Rectangle().fill(hpCol)
                     .frame(width: max(1, w * frac), height: th)
                     .position(x: cx - w * (1 - frac) / 2, y: bottomY + th / 2 + 1)
+                    .shadow(color: hpMat == 1 ? hpCol : .clear, radius: hpMat == 1 ? 3 : 0)
                 if hpStyle == 1 {
                     ForEach(1..<4, id: \.self) { k in
                         Rectangle().fill(Color.black.opacity(0.9))
@@ -1086,7 +1119,7 @@ struct QZCheatView: View {
                     .position(x: cx, y: hpPos == 1 ? topY + h / 2 : bottomY + th / 2 + 1)
             }
         }
-        if showName || showDist || teamStyle == 1 {
+        if showName || showDist || teamStyle == 1 || showHpPct {
             let p = labelParts(b)
             let tc = textColor(textColorIdx)
             let ts = CGFloat(max(7.0, min(14.0, textSize)))
@@ -1117,6 +1150,7 @@ struct QZCheatView: View {
         if teamStyle == 1 && b.team >= 0 { top += " 队\(b.team)" }
         var bottom = ""
         if showDist { bottom = String(format: "%.0fm", b.dist) }
+        if showHpPct && b.hpMax > 0 { bottom += String(format: " %.0f%%", b.hp / b.hpMax * 100) }
         return (top, bottom)
     }
 
@@ -1150,15 +1184,17 @@ struct QZCheatView: View {
         HStack(spacing: 6) {
             ForEach(0..<tabs.count, id: \.self) { i in
                 Button { tab = i } label: {
-                    Text(tabs[i])
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(tab == i ? Color(red: 0.02, green: 0.09, blue: 0.11) : QZ.dim)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(tab == i ? QZ.neon : Color.white.opacity(0.05))
-                        )
+                    VStack(spacing: 3) {
+                        Image(systemName: tabIcons[i]).font(.system(size: 12, weight: .bold))
+                        Text(tabs[i]).font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(tab == i ? Color(red: 0.02, green: 0.09, blue: 0.11) : QZ.dim)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(tab == i ? QZ.neon : Color.white.opacity(0.05))
+                    )
                 }
                 .buttonStyle(.plain)
             }
@@ -1212,10 +1248,6 @@ struct QZCheatView: View {
                         optChip("方框", boxStyle == 0, QZ.cyan) { boxStyle = 0 }
                         optChip("四角", boxStyle == 1, QZ.cyan) { boxStyle = 1 }
                         optChip("圆角", boxStyle == 2, QZ.cyan) { boxStyle = 2 }
-                        optChip("菱形", boxStyle == 3, QZ.cyan) { boxStyle = 3 }
-                        optChip("圆圈", boxStyle == 4, QZ.cyan) { boxStyle = 4 }
-                        optChip("三角", boxStyle == 5, QZ.cyan) { boxStyle = 5 }
-                        optChip("括号", boxStyle == 6, QZ.cyan) { boxStyle = 6 }
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -1227,6 +1259,25 @@ struct QZCheatView: View {
                         optChip("琥珀", theme == 3, QZ.amber) { theme = 3 }
                     }
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("框材质").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("实线", boxMat == 0, QZ.cyan) { boxMat = 0 }
+                        optChip("霓虹", boxMat == 1, QZ.cyan) { boxMat = 1 }
+                        optChip("玻璃", boxMat == 2, QZ.cyan) { boxMat = 2 }
+                        optChip("双线", boxMat == 3, QZ.cyan) { boxMat = 3 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("血条材质").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("玻璃", hpMat == 0, QZ.cyan) { hpMat = 0 }
+                        optChip("霓虹", hpMat == 1, QZ.cyan) { hpMat = 1 }
+                        optChip("细线", hpMat == 2, QZ.cyan) { hpMat = 2 }
+                        optChip("分段", hpMat == 3, QZ.cyan) { hpMat = 3 }
+                    }
+                }
+                toggleRow("血量百分比", "名字旁边显示 85%", isOn: $showHpPct)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("线宽").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
@@ -1394,9 +1445,20 @@ struct QZCheatView: View {
     }
 
     private var stealthPanel: some View {
-        QZPanel("隐身模块", icon: "eye.slash.fill", tint: QZ.amber) {
+        QZPanel("防检模块", icon: "shield.lefthalf.filled", tint: QZ.amber) {
             VStack(spacing: 12) {
                 toggleRow("隐藏进程名", "内核改名（mDNSResponder）", isOn: $hideProc, tint: QZ.amber)
+                toggleRow("伪装成计算器", "图标/首页变计算器；输入解锁数字才进真页面", isOn: $decoy, tint: QZ.amber)
+                HStack(spacing: 8) {
+                    Text("解锁数字").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    Spacer()
+                    TextField("248163", text: $decoyCode)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        .frame(width: 120)
+                        .textFieldStyle(.roundedBorder)
+                }
                 Text("打开后进程名在内核里被改掉，游戏和系统看不到真实名字。")
                     .font(.system(size: 10)).foregroundColor(QZ.faint)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1455,6 +1517,23 @@ struct QZCheatView: View {
                     smallButton("安全断开", QZ.amber) {
                         eng.safeDisconnect()
                         sysMsg = "已断开：现在退出 App / 装新包都安全"
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("背景模板").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("系统", bgTheme == 0, QZ.cyan) { bgTheme = 0 }
+                        optChip("深空", bgTheme == 1, QZ.cyan) { bgTheme = 1 }
+                        optChip("液态玻璃", bgTheme == 2, QZ.cyan) { bgTheme = 2 }
+                        optChip("照片", bgTheme == 3, QZ.cyan) { bgTheme = 3 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("语言").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("跟随系统", langMode == 0, QZ.cyan) { langMode = 0 }
+                        optChip("中文", langMode == 1, QZ.cyan) { langMode = 1 }
+                        optChip("English", langMode == 2, QZ.cyan) { langMode = 2 }
                     }
                 }
                 if !sysMsg.isEmpty {
@@ -1538,6 +1617,76 @@ struct QZCheatView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+
+// MARK: - 计算器伪装（iOS 27 风格 1:1）
+
+struct QZCalculatorView: View {
+    @AppStorage("qcDecoyCode") private var code = "248163"
+    var onUnlock: () -> Void
+    @State private var text = "0"
+
+    private let rows: [[String]] = [
+        ["AC", "±", "%", "÷"],
+        ["7", "8", "9", "×"],
+        ["4", "5", "6", "−"],
+        ["1", "2", "3", "+"],
+        ["0", ".", "="]
+    ]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            HStack {
+                Spacer()
+                Text(text)
+                    .font(.system(size: 76, weight: .light))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.25)
+                    .padding(.horizontal, 24)
+            }
+            .padding(.bottom, 14)
+
+            ForEach(0..<rows.count, id: \.self) { r in
+                HStack(spacing: 12) {
+                    ForEach(rows[r], id: \.self) { k in
+                        Button { tap(k) } label: {
+                            Text(k)
+                                .font(.system(size: k.count > 1 ? 22 : 30, weight: .regular))
+                                .foregroundColor(isOp(k) ? .white : (isFn(k) ? .black : .white))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 72)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 36, style: .continuous)
+                                        .fill(isOp(k) ? Color(red: 1.0, green: 0.62, blue: 0.04)
+                                              : (isFn(k) ? Color(white: 0.65) : Color(white: 0.20)))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 26)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private func isOp(_ k: String) -> Bool { ["÷", "×", "−", "+", "="].contains(k) }
+    private func isFn(_ k: String) -> Bool { ["AC", "±", "%"].contains(k) }
+
+    private func tap(_ k: String) {
+        if k == "AC" { text = "0"; return }
+        if k == "=" { if text == code { onUnlock() }; return }
+        if isOp(k) && k != "=" { return }
+        if k == "±" || k == "%" { return }
+        if text == "0" && k != "." { text = k } else { text += k }
+        if text == code { onUnlock() }
     }
 }
 
