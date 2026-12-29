@@ -33,6 +33,7 @@ struct QZHomeView: View {
     @State private var plMsg: String = ""
     @State private var fdMsg: String = ""
     @State private var acMsg: String = ""
+    @State private var chMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -512,6 +513,21 @@ struct QZHomeView: View {
                         .foregroundColor(QZ.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Button {
+                    tryCharacters()
+                } label: {
+                    Text("翻人物（STExtraSimpleChara）")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.neon))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !chMsg.isEmpty {
+                    Text(chMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -886,6 +902,28 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 acMsg = rc == 0 ? "扫完：看「运行日志」的 [ac] 行（找 Player 字样）" : "扫名单失败 rc=\(rc)"
+                probeBusy = false
+            }
+        }
+    }
+
+    private func tryCharacters() {
+        guard mgr.dsready else { chMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { chMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        chMsg = "正在挑人物（STExtraSimpleChara）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_try_characters(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                chMsg = rc == 0 ? "挑完：看「运行日志」的 [ch] 行" : "翻人物失败 rc=\(rc)"
                 probeBusy = false
             }
         }
