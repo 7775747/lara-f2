@@ -102,6 +102,8 @@ final class QZCheatEngine: ObservableObject {
     private var ovHandle: UInt64 = 0
     private var ovReady = false
     private var lastOverlayTry: TimeInterval = 0
+    private var lastOvPush: TimeInterval = 0
+    private var lastRects: [Float] = []
 
     // MARK: 控制（主线程调用）
 
@@ -346,6 +348,10 @@ final class QZCheatEngine: ObservableObject {
         let ud = UserDefaults.standard
         let on = ud.object(forKey: "qcOverlay") == nil ? true : ud.bool(forKey: "qcOverlay")
         if !on { return }
+        // 远程调用要省着用（Terminus 的 watchdog 教训）：悬浮窗最多 5Hz 更新
+        let nowOv = CACurrentMediaTime()
+        if nowOv - lastOvPush < 0.2 { return }
+        lastOvPush = nowOv
         guard let proc = laramgr.shared.sbProc, laramgr.shared.rcready, ovReady else {
             requestOverlay()
             return
@@ -363,6 +369,8 @@ final class QZCheatEngine: ObservableObject {
             rects.append(Float(b.rect.width) / sc)
             rects.append(Float(b.rect.height) / sc)
         }
+        if rects == lastRects { return }
+        lastRects = rects
         let cnt = Int32(rects.count / 4)
         _ = qz_ov_update(proc, ovHandle, rects, cnt)
     }
