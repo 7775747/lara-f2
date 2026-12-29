@@ -215,6 +215,20 @@ final class RemoteProfileUpdater {
         return (ok, e)
     }
 
+    private func bundledProfileData(machine: String, build: String) -> Data? {
+        let name = "\(machine)_\(build).json"
+        if let dir = Bundle.main.resourcePath {
+            let p = (dir as NSString).appendingPathComponent("qz_profiles/\(name)")
+            if FileManager.default.fileExists(atPath: p) {
+                return try? Data(contentsOf: URL(fileURLWithPath: p))
+            }
+        }
+        if let u = Bundle.main.url(forResource: "\(machine)_\(build)", withExtension: "json", subdirectory: "qz_profiles") {
+            return try? Data(contentsOf: u)
+        }
+        return nil
+    }
+
     private func verifyCached(machine: String, build: String) -> (Bool, String) {
         var err = [CChar](repeating: 0, count: 256)
         let ok: Bool = err.withUnsafeMutableBufferPointer { eb in
@@ -545,6 +559,23 @@ final class RemoteProfileUpdater {
             print("[remote] stale negative-cache ignored machine=\(machine) build=\(build) v=\(neg.version) app=\(neg.appTag)")
             fflush(stdout)
             try? FileManager.default.removeItem(at: paths.negative)
+        }
+
+        // 包里自带的 profile（打包时放进 qz_profiles/）：离线直接用，服务器只当备用
+        if let bdata = bundledProfileData(machine: machine, build: build) {
+            let (bok, berr) = verifySigned(bdata, machine: machine, build: build, apply: true)
+            if bok {
+                let fm = FileManager.default
+                try? fm.createDirectory(at: paths.profile.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? bdata.write(to: paths.profile, options: .atomic)
+                writeMeta(CacheMeta(appTag: appTag, fetchedAt: now, ttl: profileTTL(), version: Self.cacheMetaVersion), to: paths.meta)
+                try? fm.removeItem(at: paths.negative)
+                print("[remote] bundled profile applied machine=\(machine) build=\(build) bytes=\(bdata.count)")
+                fflush(stdout)
+                return true
+            }
+            print("[remote] bundled profile verify failed machine=\(machine) build=\(build) err=\(berr)")
+            fflush(stdout)
         }
 
         print("[remote] startup no valid cache machine=\(machine) build=\(build) err=\(cerr); fetching profile")
