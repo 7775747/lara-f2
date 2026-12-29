@@ -517,7 +517,13 @@ final class laramgr: ObservableObject {
             return
         }
         wasDsReadyBeforeLifecycle = false
-        let carrierRc = ds_resume_carrier()
+        var carrierRc: Int32 = 0
+        if ds_mte_degraded_mode() != 0 {
+            // MTE 降级模式：socket carrier 本来就搭不起来，重试只会卡住主线程
+            logmsg("lifecycle foreground: MTE degraded mode; skip carrier resume")
+        } else {
+            carrierRc = ds_resume_carrier()
+        }
         print("[lifecycle] resumeAfterBackground carrier=\(carrierRc) hadRc=\(wasRcReadyBeforeLifecycle)")
         fflush(stdout)
         if wasRcReadyBeforeLifecycle {
