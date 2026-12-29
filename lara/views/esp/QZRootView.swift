@@ -6,6 +6,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import Darwin
 
 struct QZRootView: View {
     @EnvironmentObject private var mgr: laramgr
@@ -152,6 +153,39 @@ final class QZCheatEngine: ObservableObject {
         carrier = laramgr.shared.mteSafeMode ? "socket 载体" : (laramgr.shared.mteDegradedMode ? "ANE 直读" : "—")
         lastNote = ""
         startTimer()
+        if carrier == "ANE 直读" { tryCarrierRetry(times: 3) }
+    }
+
+    /// 内核起来后 socket 载体没成功的话，隔一会儿自动再试几次；成功了以后读写改走 socket，不再建 ANE 模型。
+    func tryCarrierRetry(times: Int) {
+        if carrier == "socket 载体" { return }
+        queue.async { [weak self] in
+            for _ in 0..<max(1, times) {
+                usleep(1_500_000)
+                let rc = Int(ds_resume_carrier())
+                if rc == 0 {
+                    DispatchQueue.main.async {
+                        self?.carrier = "socket 载体"
+                        self?.detail = "socket 通道已起（Terminus 同款）：后面读写不再建模型"
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    /// 设置页手动重试：返回 (是否成功, 载体名)
+    func retryCarrierNow(_ done: @escaping (Bool) -> Void) {
+        queue.async { [weak self] in
+            let rc = Int(ds_resume_carrier())
+            DispatchQueue.main.async {
+                if rc == 0 {
+                    self?.carrier = "socket 载体"
+                    self?.detail = "socket 通道已起（Terminus 同款）：后面读写不再建模型"
+                }
+                done(rc == 0)
+            }
+        }
     }
 
     private func startTimer() {
@@ -286,6 +320,14 @@ final class QZCheatEngine: ObservableObject {
             return hit == 1 && p > 0
         }
         return false
+    }
+
+    func diagnosticsText() -> String {
+        let all = QZCheatEngine.tailLines(bytes: 256 * 1024)
+        let keys = ["SOCKET_CARRIER", "PTOV", "MTE", "socket", "carrier", "载体"]
+        let hits = all.filter { line in keys.contains { line.contains($0) } }
+        let head = "carrier=\(carrier) pid=\(gamePid) hit=\(hitCount) loads=\(ds_krw_load_count())"
+        return ([head] + Array(hits.suffix(60))).joined(separator: "\n")
     }
 
     static func tailLines(bytes: UInt64) -> [String] {
@@ -572,6 +614,7 @@ struct QZCheatView: View {
 struct QZCheatSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var eng: QZCheatEngine
+    @State private var retryMsg = ""
 
     @AppStorage("qcShowPreview") private var showPreview = true
     @AppStorage("qcShowName") private var showName = true
@@ -620,6 +663,17 @@ struct QZCheatSettingsView: View {
                     row("载体", eng.carrier)
                     row("进程", eng.gamePid > 0 ? "PID \(eng.gamePid)" : "—")
                     row("屏内", "\(eng.hitCount)")
+                    row("模型加载", "\(ds_krw_load_count()) 次")
+                    Button("重试 socket 载体") {
+                        eng.retryCarrierNow { ok in retryMsg = ok ? "socket 载体起来了" : "还是没起来（看诊断日志）" }
+                    }
+                    if !retryMsg.isEmpty {
+                        Text(retryMsg).font(.system(size: 11)).foregroundColor(QZ.dim)
+                    }
+                    Button("复制诊断日志") {
+                        UIPasteboard.general.string = eng.diagnosticsText()
+                        retryMsg = "诊断日志已复制（贴给我）"
+                    }
                 }
             }
             .navigationTitle("外挂设置")
