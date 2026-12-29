@@ -661,9 +661,9 @@ struct QZHomeView: View {
                 var parts: [String] = []
                 if nseg > 0 {
                     for i in 0..<Int(qz_seg_count()) {
-                        let nm = String(cString: qz_seg_name(i))
+                        let nm = String(cString: qz_seg_name(Int32(i)))
                         if nm == "__DATA" || nm == "__DATA_CONST" {
-                            parts.append(String(format: "%@ 0x%llx (%.1f MB)", nm, qz_seg_va(i), Double(qz_seg_size(i)) / 1048576.0))
+                            parts.append(String(format: "%@ 0x%llx (%.1f MB)", nm, qz_seg_va(Int32(i)), Double(qz_seg_size(Int32(i))) / 1048576.0))
                         }
                     }
                 }
