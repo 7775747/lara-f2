@@ -373,14 +373,6 @@ struct QZHomeView: View {
                 }
             }
 
-            Button {
-                dumpAllProcs()
-            } label: {
-                Text("列出全部进程名（诊断）")
-            }
-            .buttonStyle(QZGhostButtonStyle(tint: QZ.amber))
-            .disabled(!mgr.dsready || probeBusy)
-
             Text("探针只用第一步的内核读写：不碰远程调用（SpringBoard），也不用沙盒逃逸。")
                 .font(.system(size: 10))
                 .foregroundColor(QZ.faint)
@@ -493,35 +485,29 @@ struct QZHomeView: View {
         guard mgr.dsready else { probeMsg = "先启动内核"; return }
         if probeBusy { return }
         probeBusy = true
-        probeMsg = "查找中…（allproc 链表逐个翻，几秒）"
+        probeMsg = "只找和平精英（ShadowTrackerExtra）…"
         DispatchQueue.global(qos: .userInitiated).async {
             var buf = [CChar](repeating: 0, count: 64)
             var foundPid: Int32 = 0
             var msg = ""
 
             qz_krw_verbose(0)
-            for key in ["pubg", "tmgp", "peace", "gamefor"] {
-                var pid: Int32 = 0
-                let hit = qz_find_proc_like(key, &pid, &buf, Int32(buf.count))
-                if hit == 1 && pid > 0 {
-                    foundPid = pid
-                    msg = "内核链表命中：\(String(cString: buf)) (PID \(pid))"
-                    break
-                }
+            // 只认和平精英：精确进程名优先（ShadowTrackerExtra），找到即停
+            var pid: Int32 = 0
+            let hit = qz_find_game_proc(&pid, &buf, Int32(buf.count))
+            if hit == 1 && pid > 0 {
+                foundPid = pid
+                msg = "命中：\(String(cString: buf)) (PID \(pid))"
             }
             if foundPid == 0 {
-                // 兜底：sysctl 进程表（沙盒里可能被系统过滤）
+                // 兜底：sysctl 进程表里按名字找（沙盒里可能被系统过滤）
                 let list = qzListProcesses()
-                let keys = ["pubg", "tmgp", "peace", "gamefor", "ue4", "nrc"]
-                let hits = list.filter { entry in
-                    let n = entry.name.lowercased()
-                    return keys.contains { n.contains($0) }
-                }
+                let hits = list.filter { $0.name.lowercased().contains("shadow") }
                 if let first = hits.first {
                     foundPid = first.pid
-                    msg = "sysctl 命中 \(hits.count) 个 · 选中 \(first.name) (PID \(first.pid))"
+                    msg = "sysctl 命中 \(first.name) (PID \(first.pid))"
                 } else {
-                    msg = "allproc 与 sysctl 都没匹配到（sysctl \(list.count) 条）"
+                    msg = "没找到和平精英：确认游戏正开着（ShadowTrackerExtra）"
                 }
             }
             qz_krw_verbose(1)
@@ -552,22 +538,6 @@ struct QZHomeView: View {
                 } else {
                     probeMsg = "挂接失败 rc=\(rc)"
                 }
-                probeBusy = false
-            }
-        }
-    }
-
-    private func dumpAllProcs() {
-        guard mgr.dsready else { return }
-        if probeBusy { return }
-        probeBusy = true
-        probeMsg = "正在列进程名…"
-        DispatchQueue.global(qos: .userInitiated).async {
-            qz_krw_verbose(0)
-            let n = Int(qz_dump_procs())
-            qz_krw_verbose(1)
-            DispatchQueue.main.async {
-                probeMsg = "已列 \(n) 个进程名，见下方「运行日志」里的 [procs] 行"
                 probeBusy = false
             }
         }
