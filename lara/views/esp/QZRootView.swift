@@ -1403,6 +1403,10 @@ struct QZCheatView: View {
                         UIPasteboard.general.string = eng.diagnosticsText()
                         sysMsg = "诊断日志已复制（贴给我）"
                     }
+                    smallButton("沙盒通行证", QZ.amber) {
+                        let rc = qz_sbx_escape()
+                        sysMsg = rc == 0 ? "沙盒已通：可读 /var/mobile（看 [sbx] 日志）" : "沙盒失败 rc=\(rc)"
+                    }
                 }
                 HStack(spacing: 8) {
                     smallButton("重扫偏移", QZ.neon) {
