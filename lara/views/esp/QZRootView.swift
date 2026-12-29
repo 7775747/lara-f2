@@ -12,18 +12,10 @@ import QuartzCore
 struct QZRootView: View {
     @EnvironmentObject private var mgr: laramgr
     @State private var tab: Int = 0
-    @AppStorage("qcDecoy") private var decoy = false
-    @State private var unlocked = false
 
     var body: some View {
 #if CHEAT_MODE
-        Group {
-            if decoy && !unlocked {
-                QZCalculatorView { unlocked = true }
-            } else {
-                QZCheatView()
-            }
-        }
+        QZCheatView()
 #else
         TabView(selection: $tab) {
             QZHomeView()
@@ -711,8 +703,6 @@ struct QZCheatView: View {
     @AppStorage("qcBoxMat") private var boxMat = 0
     @AppStorage("qcHpMat") private var hpMat = 0
     @AppStorage("qcShowHpPct") private var showHpPct = false
-    @AppStorage("qcDecoy") private var decoy = false
-    @AppStorage("qcDecoyCode") private var decoyCode = "248163"
     @AppStorage("qcBgTheme") private var bgTheme = 2
     @AppStorage("qcLang") private var langMode = 0
 
@@ -1448,17 +1438,6 @@ struct QZCheatView: View {
         QZPanel("防检模块", icon: "shield.lefthalf.filled", tint: QZ.amber) {
             VStack(spacing: 12) {
                 toggleRow("隐藏进程名", "内核改名（mDNSResponder）", isOn: $hideProc, tint: QZ.amber)
-                toggleRow("伪装成计算器", "图标/首页变计算器；输入解锁数字才进真页面", isOn: $decoy, tint: QZ.amber)
-                HStack(spacing: 8) {
-                    Text("解锁数字").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
-                    Spacer()
-                    TextField("248163", text: $decoyCode)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                        .font(.system(size: 14, weight: .bold, design: .monospaced))
-                        .frame(width: 120)
-                        .textFieldStyle(.roundedBorder)
-                }
                 Text("打开后进程名在内核里被改掉，游戏和系统看不到真实名字。")
                     .font(.system(size: 10)).foregroundColor(QZ.faint)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1617,93 +1596,6 @@ struct QZCheatView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .preferredColorScheme(.dark)
-    }
-}
-
-
-// MARK: - 计算器伪装（iOS 27 风格 1:1）
-
-struct QZCalculatorView: View {
-    @AppStorage("qcDecoyCode") private var code = "248163"
-    var onUnlock: () -> Void
-    @State private var text = "0"
-
-    private let rows: [[String]] = [
-        ["AC", "±", "%", "÷"],
-        ["7", "8", "9", "×"],
-        ["4", "5", "6", "−"],
-        ["1", "2", "3", "+"],
-        ["0", ".", "="]
-    ]
-
-    var body: some View {
-        ZStack {
-            Color(red: 0.03, green: 0.05, blue: 0.09).ignoresSafeArea()
-            Circle().fill(Color(red: 0.0, green: 0.52, blue: 0.75).opacity(0.33))
-                .frame(width: 330, height: 330).blur(radius: 95).offset(x: -110, y: -300)
-            Circle().fill(Color(red: 0.42, green: 0.30, blue: 0.95).opacity(0.30))
-                .frame(width: 360, height: 360).blur(radius: 105).offset(x: 130, y: -120)
-            Circle().fill(Color(red: 0.05, green: 0.85, blue: 0.62).opacity(0.22))
-                .frame(width: 340, height: 340).blur(radius: 100).offset(x: -60, y: 330)
-
-            VStack(spacing: 10) {
-                Spacer()
-                HStack {
-                    Spacer()
-                    Text(text)
-                        .font(.system(size: 76, weight: .light))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.25)
-                        .padding(.horizontal, 24)
-                }
-                .padding(.bottom, 14)
-
-                ForEach(0..<rows.count, id: \.self) { r in
-                    HStack(spacing: 12) {
-                        ForEach(rows[r], id: \.self) { k in
-                            Button { tap(k) } label: {
-                                Text(k)
-                                    .font(.system(size: k.count > 1 ? 22 : 30, weight: .regular))
-                                    .foregroundColor(.white.opacity(isOp(k) ? 1.0 : 0.94))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 72)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 36, style: .continuous)
-                                            .fill(LinearGradient(
-                                                colors: isOp(k)
-                                                    ? [Color(red: 1.0, green: 0.66, blue: 0.12).opacity(0.95),
-                                                       Color(red: 1.0, green: 0.50, blue: 0.0).opacity(0.88)]
-                                                    : [Color.white.opacity(0.18), Color.white.opacity(0.06)],
-                                                startPoint: .top, endPoint: .bottom))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 36, style: .continuous)
-                                                    .stroke(Color.white.opacity(isOp(k) ? 0.40 : 0.28), lineWidth: 1)
-                                            )
-                                            .shadow(color: Color.black.opacity(0.25), radius: 6, y: 2)
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .padding(.bottom, 26)
-            }
-        }
-        .preferredColorScheme(.dark)
-    }
-
-    private func isOp(_ k: String) -> Bool { ["÷", "×", "−", "+", "="].contains(k) }
-    private func isFn(_ k: String) -> Bool { ["AC", "±", "%"].contains(k) }
-
-    private func tap(_ k: String) {
-        if k == "AC" { text = "0"; return }
-        if k == "=" { if text == code { onUnlock() }; return }
-        if isOp(k) && k != "=" { return }
-        if k == "±" || k == "%" { return }
-        if text == "0" && k != "." { text = k } else { text += k }
-        if text == code { onUnlock() }
     }
 }
 
