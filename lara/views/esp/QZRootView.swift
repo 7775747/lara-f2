@@ -1001,6 +1001,26 @@ struct QZCheatView: View {
                 p.closeSubpath()
             }
             .stroke(color, lineWidth: lw)
+        } else if boxStyle == 4 {
+            Ellipse()
+                .stroke(color, lineWidth: lw)
+                .frame(width: w, height: h)
+                .position(x: cx, y: topY + h / 2)
+        } else if boxStyle == 5 {
+            Path { p in
+                p.move(to: CGPoint(x: cx, y: bottomY))
+                p.addLine(to: CGPoint(x: cx - w / 2, y: topY))
+                p.addLine(to: CGPoint(x: cx + w / 2, y: topY))
+                p.closeSubpath()
+            }
+            .stroke(color, lineWidth: lw)
+        } else if boxStyle == 6 {
+            Path { p in
+                let x0 = cx - w / 2 - 2, x1 = cx + w / 2 + 2
+                p.move(to: CGPoint(x: x0, y: topY)); p.addLine(to: CGPoint(x: x0, y: bottomY))
+                p.move(to: CGPoint(x: x1, y: topY)); p.addLine(to: CGPoint(x: x1, y: bottomY))
+            }
+            .stroke(color, lineWidth: lw)
         } else {
             Rectangle()
                 .stroke(color, lineWidth: lw)
@@ -1181,6 +1201,9 @@ struct QZCheatView: View {
                         optChip("四角", boxStyle == 1, QZ.cyan) { boxStyle = 1 }
                         optChip("圆角", boxStyle == 2, QZ.cyan) { boxStyle = 2 }
                         optChip("菱形", boxStyle == 3, QZ.cyan) { boxStyle = 3 }
+                        optChip("圆圈", boxStyle == 4, QZ.cyan) { boxStyle = 4 }
+                        optChip("三角", boxStyle == 5, QZ.cyan) { boxStyle = 5 }
+                        optChip("括号", boxStyle == 6, QZ.cyan) { boxStyle = 6 }
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
