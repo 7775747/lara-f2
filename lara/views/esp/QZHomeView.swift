@@ -22,6 +22,9 @@ struct QZHomeView: View {
     @State private var confirmRC = false
     @State private var copiedNote = ""
     @State private var probeBusy = false
+    @State private var gamePmap: UInt64 = 0
+    @State private var imageMsg = ""
+    @State private var gameRunning: Bool? = nil
 
     // MARK: - 状态映射
 
@@ -86,7 +89,15 @@ struct QZHomeView: View {
         }
         .onChange(of: scenePhase) { phase in
             // 切到后台就把探针停掉，别让内核读悬在半路
-            if phase == .active { qz_probe_cancel(0) } else { qz_probe_cancel(1) }
+            if phase == .active {
+                qz_probe_cancel(0)
+                checkGameRunning()
+            } else {
+                qz_probe_cancel(1)
+            }
+        }
+        .onAppear {
+            checkGameRunning()
         }
     }
 
@@ -331,6 +342,24 @@ struct QZHomeView: View {
 
     private var probePanel: some View {
         QZPanel("内核探针", icon: "waveform.path.ecg") {
+            if gameRunning == false {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(QZ.amber)
+                    Text("未检测到《和平精英》，请先打开《和平精英》")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(QZ.amber)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(QZ.amber.opacity(0.12))
+                )
+            }
+
             Button {
                 runSelfTest()
             } label: {
@@ -361,6 +390,23 @@ struct QZHomeView: View {
                 }
                 .buttonStyle(QZGhostButtonStyle(tint: QZ.neon))
                 .disabled(!mgr.dsready)
+            }
+
+            if gamePmap != 0 {
+                Button {
+                    readGameImage()
+                } label: {
+                    Text("读游戏内存自检")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.cyan))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !imageMsg.isEmpty {
+                    Text(imageMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(imageMsg.contains("✓") ? QZ.neon : QZ.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -542,9 +588,75 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 if rc == 0 && pmap != 0 {
+                    gamePmap = pmap
                     probeMsg = String(format: "已挂接 PID %d · pmap 0x%llx", pid, pmap)
                 } else {
                     probeMsg = "挂接失败 rc=\(rc)"
+                }
+                probeBusy = false
+            }
+        }
+    }
+
+    // MARK: - 自动检测《和平精英》在不在
+
+    private func checkGameRunning() {
+        DispatchQueue.global(qos: .utility).async {
+            // 先看系统进程表（瞬间）
+            let list = qzListProcesses()
+            if let hit = list.first(where: { $0.name.lowercased().contains("shadow") }) {
+                DispatchQueue.main.async {
+                    gameRunning = true
+                    if gamePid == 0 { gamePid = hit.pid }
+                }
+                return
+            }
+            if list.isEmpty {
+                // 系统表给不出东西（被沙盒挡了）→ 状态未知，别乱提示
+                DispatchQueue.main.async { gameRunning = nil }
+                return
+            }
+            // 系统表里没有 → 内核 allproc 再确认一次（要内核就绪）
+            let ready = laramgr.shared.dsready
+            if !ready {
+                DispatchQueue.main.async { gameRunning = list.contains { $0.name.lowercased().contains("shadow") } }
+                return
+            }
+            var buf = [CChar](repeating: 0, count: 64)
+            var pid: Int32 = 0
+            qz_krw_verbose(0)
+            let hit = qz_find_game_proc(&pid, &buf, Int32(buf.count))
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                if hit == 1 && pid > 0 {
+                    gameRunning = true
+                    if gamePid == 0 { gamePid = pid }
+                } else {
+                    gameRunning = false
+                }
+            }
+        }
+    }
+
+    private func readGameImage() {
+        guard mgr.dsready else { imageMsg = "先启动内核"; return }
+        guard gamePid > 0, gamePmap != 0 else { imageMsg = "先查找进程并挂接"; return }
+        if probeBusy { return }
+        probeBusy = true
+        imageMsg = "正在读游戏主程序头（扫它的内存分区表）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        DispatchQueue.global(qos: .userInitiated).async {
+            var base: UInt64 = 0
+            var size: UInt64 = 0
+            qz_krw_verbose(0)
+            let rc = Int(qz_find_main_image(UInt32(pid), pmap, &base, &size))
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                if rc == 1 && base != 0 {
+                    imageMsg = String(format: "主程序基址 0x%llx · %.1f MB · 头 0xfeedfacf ✓ 读到的就是和平精英的内存", base, Double(size) / 1048576.0)
+                } else {
+                    imageMsg = "没读到主程序头 rc=\(rc)"
                 }
                 probeBusy = false
             }
