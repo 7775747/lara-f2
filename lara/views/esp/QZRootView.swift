@@ -230,7 +230,7 @@ final class QZCheatEngine: ObservableObject {
         guard pid != 0, pmap != 0, base != 0 else { return }
 
         var arr = [qz_box_t](repeating: qz_box_t(), count: 32)
-        let n = Int(qz_live_boxes(pid, pmap, base, &arr, 32))
+        let n = Int(qz_live_boxes(UInt32(pid), pmap, base, &arr, 32))
         if n < 0 {
             failCount += 1
             if failCount >= 60 {
