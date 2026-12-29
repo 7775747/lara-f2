@@ -676,8 +676,12 @@ struct QZCheatView: View {
     @AppStorage("qcBoxStyle") private var boxStyle = 0
     @AppStorage("qcTheme") private var theme = 0
     @AppStorage("qcLineW") private var lineW = 1.6
-    @AppStorage("qcRay") private var ray = false
+    @AppStorage("qcRayStyle") private var rayStyle = 0
     @AppStorage("qcShowTeam") private var showTeam = false
+    @AppStorage("qcOpacity") private var opacity = 1.0
+    @AppStorage("qcShowSelf") private var showSelf = true
+    @AppStorage("qcHpPos") private var hpPos = 0
+    @AppStorage("qcLabelPos") private var labelPos = 0
 
     @State private var tab = 0
     @State private var showImport = false
@@ -688,6 +692,7 @@ struct QZCheatView: View {
 
     private var shown: [QZBox] {
         eng.hits.filter { b in
+            if !showSelf && b.isSelf { return false }
             if onlyEnemy && !b.enemy { return false }
             if maxDist > 0 && b.dist > maxDist { return false }
             return true
@@ -932,7 +937,7 @@ struct QZCheatView: View {
                             .foregroundColor(QZ.faint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    ForEach(shown) { b in boxView(b, s: s, W: geo.size.width) }
+                    ForEach(shown) { b in boxView(b, s: s, W: geo.size.width, H: geo.size.height) }
                 }
             }
             .aspectRatio(max(0.1, eng.screenW / eng.screenH), contentMode: .fit)
@@ -941,19 +946,26 @@ struct QZCheatView: View {
     }
 
     @ViewBuilder
-    private func boxView(_ b: QZBox, s: CGFloat, W: CGFloat) -> some View {
+    private func boxView(_ b: QZBox, s: CGFloat, W: CGFloat, H: CGFloat) -> some View {
         let w = max(2.0, b.rect.width * s)
         let h = max(2.0, b.rect.height * s)
         let cx = b.rect.midX * s
         let topY = b.rect.minY * s
         let bottomY = b.rect.maxY * s
-        let color: Color = b.isSelf ? QZ.cyan : (b.enemy ? QZ.accent(theme) : QZ.amber)
+        let base: Color = b.isSelf ? QZ.cyan : (b.enemy ? QZ.accent(theme) : QZ.amber)
+        let color = base.opacity(max(0.25, min(1.0, opacity)))
         let lw = CGFloat(max(1.0, min(3.0, lineW)))
 
-        if ray {
+        if rayStyle == 1 {
             Path { p in
                 p.move(to: CGPoint(x: W / 2, y: 0))
                 p.addLine(to: CGPoint(x: cx, y: topY))
+            }
+            .stroke(color.opacity(0.55), lineWidth: 1)
+        } else if rayStyle == 2 {
+            Path { p in
+                p.move(to: CGPoint(x: W / 2, y: H))
+                p.addLine(to: CGPoint(x: cx, y: bottomY))
             }
             .stroke(color.opacity(0.55), lineWidth: 1)
         }
@@ -974,6 +986,15 @@ struct QZCheatView: View {
                 .stroke(color, lineWidth: lw)
                 .frame(width: w, height: h)
                 .position(x: cx, y: topY + h / 2)
+        } else if boxStyle == 3 {
+            Path { p in
+                p.move(to: CGPoint(x: cx, y: topY))
+                p.addLine(to: CGPoint(x: cx + w / 2, y: topY + h / 2))
+                p.addLine(to: CGPoint(x: cx, y: bottomY))
+                p.addLine(to: CGPoint(x: cx - w / 2, y: topY + h / 2))
+                p.closeSubpath()
+            }
+            .stroke(color, lineWidth: lw)
         } else {
             Rectangle()
                 .stroke(color, lineWidth: lw)
@@ -983,19 +1004,28 @@ struct QZCheatView: View {
 
         if showHP && b.hpMax > 0 {
             let frac = max(0.0, min(1.0, b.hp / b.hpMax))
-            Rectangle().fill(Color.black.opacity(0.5))
-                .frame(width: w, height: 3)
-                .position(x: cx, y: bottomY + 2)
-            Rectangle().fill(color)
-                .frame(width: w * frac, height: 3)
-                .position(x: cx - w * (1 - frac) / 2, y: bottomY + 2)
+            if hpPos == 1 {
+                Rectangle().fill(Color.black.opacity(0.5))
+                    .frame(width: 3, height: h)
+                    .position(x: cx - w / 2 - 4, y: topY + h / 2)
+                Rectangle().fill(color)
+                    .frame(width: 3, height: h * frac)
+                    .position(x: cx - w / 2 - 4, y: bottomY - h * frac / 2)
+            } else {
+                Rectangle().fill(Color.black.opacity(0.5))
+                    .frame(width: w, height: 3)
+                    .position(x: cx, y: bottomY + 2)
+                Rectangle().fill(color)
+                    .frame(width: w * frac, height: 3)
+                    .position(x: cx - w * (1 - frac) / 2, y: bottomY + 2)
+            }
         }
         if showName || showDist || showTeam {
             Text(label(b))
                 .font(.system(size: 8, weight: .bold, design: .monospaced))
                 .foregroundColor(color)
                 .fixedSize()
-                .position(x: cx, y: topY - 8)
+                .position(x: cx, y: labelPos == 1 ? bottomY + 12 : topY - 8)
         }
     }
 
@@ -1075,6 +1105,7 @@ struct QZCheatView: View {
                         optChip("方框", boxStyle == 0, QZ.cyan) { boxStyle = 0 }
                         optChip("四角", boxStyle == 1, QZ.cyan) { boxStyle = 1 }
                         optChip("圆角", boxStyle == 2, QZ.cyan) { boxStyle = 2 }
+                        optChip("菱形", boxStyle == 3, QZ.cyan) { boxStyle = 3 }
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -1095,7 +1126,38 @@ struct QZCheatView: View {
                     }
                     Slider(value: $lineW, in: 1...3, step: 0.2).accentColor(QZ.cyan)
                 }
-                toggleRow("射线", "从屏幕顶部连到人", isOn: $ray, tint: QZ.violet)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("透明度").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                        Spacer()
+                        Text(String(format: "%.0f%%", opacity * 100))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(QZ.cyan)
+                    }
+                    Slider(value: $opacity, in: 0.3...1.0, step: 0.05).accentColor(QZ.cyan)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("射线").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("关", rayStyle == 0, QZ.violet) { rayStyle = 0 }
+                        optChip("从顶", rayStyle == 1, QZ.violet) { rayStyle = 1 }
+                        optChip("从底", rayStyle == 2, QZ.violet) { rayStyle = 2 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("血条位置").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("下方", hpPos == 0, QZ.cyan) { hpPos = 0 }
+                        optChip("左侧", hpPos == 1, QZ.cyan) { hpPos = 1 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("文字位置").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("头顶", labelPos == 0, QZ.cyan) { labelPos = 0 }
+                        optChip("脚下", labelPos == 1, QZ.cyan) { labelPos = 1 }
+                    }
+                }
+                toggleRow("显示自己", "自己的框也画出来", isOn: $showSelf)
                 toggleRow("队伍", "名字后面带队伍号", isOn: $showTeam)
             }
         }
