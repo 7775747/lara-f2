@@ -677,11 +677,17 @@ struct QZCheatView: View {
     @AppStorage("qcTheme") private var theme = 0
     @AppStorage("qcLineW") private var lineW = 1.6
     @AppStorage("qcRayStyle") private var rayStyle = 0
-    @AppStorage("qcShowTeam") private var showTeam = false
+    @AppStorage("qcTeamStyle") private var teamStyle = 1
     @AppStorage("qcOpacity") private var opacity = 1.0
     @AppStorage("qcShowSelf") private var showSelf = true
     @AppStorage("qcHpPos") private var hpPos = 0
     @AppStorage("qcLabelPos") private var labelPos = 0
+    @AppStorage("qcTextSize") private var textSize = 9.0
+    @AppStorage("qcTextMode") private var textMode = 0
+    @AppStorage("qcTextColor") private var textColorIdx = 0
+    @AppStorage("qcHpStyle") private var hpStyle = 0
+    @AppStorage("qcHpThick") private var hpThick = 3.0
+    @AppStorage("qcHpColor") private var hpColorIdx = 0
 
     @State private var tab = 0
     @State private var showImport = false
@@ -1002,39 +1008,108 @@ struct QZCheatView: View {
                 .position(x: cx, y: topY + h / 2)
         }
 
+        if teamStyle == 2 && b.team >= 0 {
+            Circle().fill(teamColor(b.team)).frame(width: 7, height: 7)
+                .position(x: cx - w / 2 - 7, y: topY + 7)
+        }
+
         if showHP && b.hpMax > 0 {
             let frac = max(0.0, min(1.0, b.hp / b.hpMax))
+            let hpCol = elemColor(hpColorIdx)
+            let th = CGFloat(max(2.0, min(8.0, hpThick)))
             if hpPos == 1 {
-                Rectangle().fill(Color.black.opacity(0.5))
-                    .frame(width: 3, height: h)
-                    .position(x: cx - w / 2 - 4, y: topY + h / 2)
-                Rectangle().fill(color)
-                    .frame(width: 3, height: h * frac)
-                    .position(x: cx - w / 2 - 4, y: bottomY - h * frac / 2)
+                Rectangle().fill(Color.black.opacity(0.55))
+                    .frame(width: th, height: h)
+                    .position(x: cx - w / 2 - th / 2 - 2, y: topY + h / 2)
+                Rectangle().fill(hpCol)
+                    .frame(width: th, height: max(1, h * frac))
+                    .position(x: cx - w / 2 - th / 2 - 2, y: bottomY - max(1, h * frac) / 2)
+                if hpStyle == 1 {
+                    ForEach(1..<4, id: \.self) { k in
+                        Rectangle().fill(Color.black.opacity(0.9))
+                            .frame(width: th, height: 1)
+                            .position(x: cx - w / 2 - th / 2 - 2, y: bottomY - h * CGFloat(k) / 4)
+                    }
+                }
             } else {
-                Rectangle().fill(Color.black.opacity(0.5))
-                    .frame(width: w, height: 3)
-                    .position(x: cx, y: bottomY + 2)
-                Rectangle().fill(color)
-                    .frame(width: w * frac, height: 3)
-                    .position(x: cx - w * (1 - frac) / 2, y: bottomY + 2)
+                Rectangle().fill(Color.black.opacity(0.55))
+                    .frame(width: w, height: th)
+                    .position(x: cx, y: bottomY + th / 2 + 1)
+                Rectangle().fill(hpCol)
+                    .frame(width: max(1, w * frac), height: th)
+                    .position(x: cx - w * (1 - frac) / 2, y: bottomY + th / 2 + 1)
+                if hpStyle == 1 {
+                    ForEach(1..<4, id: \.self) { k in
+                        Rectangle().fill(Color.black.opacity(0.9))
+                            .frame(width: 1, height: th)
+                            .position(x: cx - w / 2 + w * CGFloat(k) / 4, y: bottomY + th / 2 + 1)
+                    }
+                }
+            }
+            if hpStyle == 2 {
+                Text(String(format: "%.0f", b.hp))
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundColor(hpCol)
+                    .fixedSize()
+                    .position(x: cx, y: hpPos == 1 ? topY + h / 2 : bottomY + th / 2 + 1)
             }
         }
-        if showName || showDist || showTeam {
-            Text(label(b))
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                .foregroundColor(color)
-                .fixedSize()
-                .position(x: cx, y: labelPos == 1 ? bottomY + 12 : topY - 8)
+        if showName || showDist || teamStyle == 1 {
+            let p = labelParts(b)
+            let tc = textColor(textColorIdx)
+            let ts = CGFloat(max(7.0, min(14.0, textSize)))
+            if textMode == 1 {
+                Text(p.0)
+                    .font(.system(size: ts, weight: .bold, design: .rounded))
+                    .foregroundColor(tc)
+                    .fixedSize()
+                    .position(x: cx, y: labelPos == 1 ? bottomY + 10 + ts : topY - 8 - ts)
+                Text(p.1)
+                    .font(.system(size: ts, weight: .bold, design: .monospaced))
+                    .foregroundColor(tc)
+                    .fixedSize()
+                    .position(x: cx, y: labelPos == 1 ? bottomY + 10 : topY - 8)
+            } else {
+                Text([p.0, p.1].filter { !$0.isEmpty }.joined(separator: " "))
+                    .font(.system(size: ts, weight: .bold, design: .monospaced))
+                    .foregroundColor(tc)
+                    .fixedSize()
+                    .position(x: cx, y: labelPos == 1 ? bottomY + 10 : topY - 8)
+            }
         }
     }
 
-    private func label(_ b: QZBox) -> String {
-        var parts: [String] = []
-        if showName { parts.append(b.name.isEmpty ? "敌人" : b.name) }
-        if showDist { parts.append(String(format: "%.0fm", b.dist)) }
-        if showTeam && b.team >= 0 { parts.append("队\(b.team)") }
-        return parts.joined(separator: " ")
+    private func labelParts(_ b: QZBox) -> (String, String) {
+        var top = ""
+        if showName { top = b.name.isEmpty ? "敌人" : b.name }
+        if teamStyle == 1 && b.team >= 0 { top += " 队\(b.team)" }
+        var bottom = ""
+        if showDist { bottom = String(format: "%.0fm", b.dist) }
+        return (top, bottom)
+    }
+
+    private func elemColor(_ idx: Int) -> Color {
+        switch idx {
+        case 1: return QZ.neon
+        case 2: return QZ.danger
+        case 3: return .white
+        case 4: return QZ.amber
+        default: return QZ.accent(theme)
+        }
+    }
+
+    private func textColor(_ idx: Int) -> Color {
+        switch idx {
+        case 1: return .white
+        case 2: return QZ.amber
+        case 3: return QZ.danger
+        default: return QZ.accent(theme)
+        }
+    }
+
+    private func teamColor(_ t: Int32) -> Color {
+        let pal: [Color] = [QZ.neon, QZ.cyan, QZ.violet, QZ.amber, QZ.danger]
+        return pal[abs(Int(t)) % pal.count]
     }
 
     // MARK: 底部模块 Tab
@@ -1158,7 +1233,65 @@ struct QZCheatView: View {
                     }
                 }
                 toggleRow("显示自己", "自己的框也画出来", isOn: $showSelf)
-                toggleRow("队伍", "名字后面带队伍号", isOn: $showTeam)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("字号").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                        Spacer()
+                        Text(String(format: "%.0f", textSize))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(QZ.cyan)
+                    }
+                    Slider(value: $textSize, in: 7...14, step: 1).accentColor(QZ.cyan)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("文字样式").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("一行", textMode == 0, QZ.cyan) { textMode = 0 }
+                        optChip("两行", textMode == 1, QZ.cyan) { textMode = 1 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("文字颜色").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("主题", textColorIdx == 0, QZ.cyan) { textColorIdx = 0 }
+                        optChip("白", textColorIdx == 1, .white) { textColorIdx = 1 }
+                        optChip("黄", textColorIdx == 2, QZ.amber) { textColorIdx = 2 }
+                        optChip("红", textColorIdx == 3, QZ.danger) { textColorIdx = 3 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("队伍样式").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("关", teamStyle == 0, QZ.violet) { teamStyle = 0 }
+                        optChip("文字", teamStyle == 1, QZ.violet) { teamStyle = 1 }
+                        optChip("色点", teamStyle == 2, QZ.violet) { teamStyle = 2 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("血条样式").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("普通", hpStyle == 0, QZ.cyan) { hpStyle = 0 }
+                        optChip("分段", hpStyle == 1, QZ.cyan) { hpStyle = 1 }
+                        optChip("数字", hpStyle == 2, QZ.cyan) { hpStyle = 2 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("血条粗细").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                        Spacer()
+                        Text(String(format: "%.0f", hpThick))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(QZ.cyan)
+                    }
+                    Slider(value: $hpThick, in: 2...8, step: 1).accentColor(QZ.cyan)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("血条颜色").font(.system(size: 12, weight: .semibold)).foregroundColor(QZ.text)
+                    HStack(spacing: 6) {
+                        optChip("主题", hpColorIdx == 0, QZ.cyan) { hpColorIdx = 0 }
+                        optChip("绿", hpColorIdx == 1, QZ.neon) { hpColorIdx = 1 }
+                        optChip("红", hpColorIdx == 2, QZ.danger) { hpColorIdx = 2 }
+                        optChip("白", hpColorIdx == 3, .white) { hpColorIdx = 3 }
+                    }
+                }
             }
         }
     }
