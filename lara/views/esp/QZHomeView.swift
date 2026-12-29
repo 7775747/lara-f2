@@ -34,6 +34,7 @@ struct QZHomeView: View {
     @State private var fdMsg: String = ""
     @State private var acMsg: String = ""
     @State private var chMsg: String = ""
+    @State private var cvMsg: String = ""
 
     // MARK: - 状态映射
 
@@ -528,6 +529,21 @@ struct QZHomeView: View {
                         .foregroundColor(QZ.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Button {
+                    probeCharValues()
+                } label: {
+                    Text("人物字段（找血量/队伍）")
+                }
+                .buttonStyle(QZGhostButtonStyle(tint: QZ.cyan))
+                .disabled(!mgr.dsready || probeBusy)
+
+                if !cvMsg.isEmpty {
+                    Text(cvMsg)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(QZ.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if !probeMsg.isEmpty {
@@ -924,6 +940,28 @@ struct QZHomeView: View {
             qz_krw_verbose(1)
             DispatchQueue.main.async {
                 chMsg = rc == 0 ? "挑完：看「运行日志」的 [ch] 行" : "翻人物失败 rc=\(rc)"
+                probeBusy = false
+            }
+        }
+    }
+
+    private func probeCharValues() {
+        guard mgr.dsready else { cvMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { cvMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        cvMsg = "正在念人物字段（int/float）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_probe_char_values(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                cvMsg = rc == 0 ? "念完：看「运行日志」的 [cv] / [nm] / [dw] CH2 行" : "念人物字段失败 rc=\(rc)"
                 probeBusy = false
             }
         }
