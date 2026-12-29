@@ -34,6 +34,7 @@ final class QZNotifier: NSObject, UNUserNotificationCenterDelegate {
 
 private var qzTrackTimer: DispatchSourceTimer?
 var qzAutoMode = false
+var qzTrackTickCount = 0
 
 struct QZHomeView: View {
     @EnvironmentObject private var mgr: laramgr
@@ -1231,11 +1232,9 @@ struct QZHomeView: View {
                 oneMsg = rc3 == 0 ? "一键检测完成（已开始持续扫描）" : "一键检测失败 rc=\(rc3)"
                 probeBusy = false
                 QZNotifier.shared.send(rc3 == 0 ? "一键检测完成：已开始持续扫描" : "一键检测失败 rc=\(rc3)")
+                // v5.7：不再自动开 8 秒循环（它会在后台一直读 → ANE 缓存一直涨）
                 if rc3 == 0 {
-                    if !kaenabled { toggleka() }
-                    qzAutoMode = true
-                    trackOn = true
-                    startTrack()
+                    trackMsg = "一键检测完成（循环没开，要刷再手动开）"
                 }
             }
         }
@@ -1273,7 +1272,17 @@ struct QZHomeView: View {
         let base = gameBase
         let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "qz.track", qos: .userInitiated))
         t.schedule(deadline: .now(), repeating: 8.0)
+        qzTrackTickCount = 0
         t.setEventHandler {
+            qzTrackTickCount += 1
+            if qzTrackTickCount > 30 {
+                DispatchQueue.main.async {
+                    trackOn = false
+                    stopTrack()
+                    trackMsg = "循环到 30 次自动停了（省缓存）"
+                }
+                return
+            }
             qz_krw_verbose(0)
             qz_krw_silent(1)
             _ = qz_auto_tick(UInt32(pid), pmap, base)
