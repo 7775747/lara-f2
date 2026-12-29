@@ -46,6 +46,7 @@ struct QZHomeView: View {
     @State private var oneMsg = ""
     @State private var trackOn = false
     @State private var trackMsg = ""
+    @State private var camMsg = ""
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
@@ -430,6 +431,21 @@ struct QZHomeView: View {
                 Text(trackMsg)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(QZ.neon)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                probeCamera()
+            } label: {
+                Text("相机（找 POV / FOV）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.violet))
+            .disabled(!mgr.dsready || probeBusy)
+
+            if !camMsg.isEmpty {
+                Text(camMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(QZ.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1129,6 +1145,29 @@ struct QZHomeView: View {
         qzTrackTimer?.cancel()
         qzTrackTimer = nil
         trackMsg = "已停止"
+    }
+
+    private func probeCamera() {
+        guard mgr.dsready else { camMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { camMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        camMsg = "正在找相机 POV（要 2-3 秒）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_probe_camera(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                camMsg = rc == 0 ? "相机扫完：看「运行日志」的 [cam] 行" : "相机扫描失败 rc=\(rc)"
+                probeBusy = false
+                QZNotifier.shared.send(camMsg)
+            }
+        }
     }
 
     private func readGameImage() {
