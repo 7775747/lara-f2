@@ -145,6 +145,8 @@ final class QZCheatEngine: ObservableObject {
     private var lastOverlayTry: TimeInterval = 0
     private var lastOvPush: TimeInterval = 0
     private var lastRects: [Float] = []
+    private var boxBuf = [qz_box_t](repeating: qz_box_t(), count: 32)
+    private var lastUI: TimeInterval = 0
 
     // MARK: 控制（主线程调用）
 
@@ -346,8 +348,7 @@ final class QZCheatEngine: ObservableObject {
         defer { busy = false }
         guard pid != 0, pmap != 0, base != 0 else { return }
 
-        var arr = [qz_box_t](repeating: qz_box_t(), count: 32)
-        let n = Int(qz_live_boxes(UInt32(pid), pmap, base, &arr, 32))
+        let n = Int(qz_live_boxes(UInt32(pid), pmap, base, &boxBuf, 32))
         if n < 0 {
             failCount += 1
             if failCount >= 60 {
@@ -368,7 +369,7 @@ final class QZCheatEngine: ObservableObject {
         var boxes: [QZBox] = []
         boxes.reserveCapacity(n)
         for i in 0..<n {
-            var b = arr[i]
+            var b = boxBuf[i]
             let nm: String = withUnsafePointer(to: &b.name) { ptr in
                 ptr.withMemoryRebound(to: CChar.self, capacity: 24) { String(cString: $0) }
             }
@@ -383,6 +384,8 @@ final class QZCheatEngine: ObservableObject {
         boxes.sort { $0.dist < $1.dist }
         // 对局识别：屏内有除自己以外的人 → 在对局里；只有自己/没人 → 大厅/结算
         let inMatch = boxes.contains { !$0.isSelf }
+        if now - lastUI >= 0.066 {
+        lastUI = now
         DispatchQueue.main.async {
             if inMatch {
                 self.hits = boxes
@@ -402,6 +405,7 @@ final class QZCheatEngine: ObservableObject {
                 }
             }
             self.inMatch = inMatch
+        }
         }
         pushOverlay(inMatch ? boxes : [])
     }
