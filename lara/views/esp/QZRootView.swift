@@ -118,6 +118,7 @@ final class QZCheatEngine: ObservableObject {
     @Published var carrier = "—"
     @Published var hitCount = 0
     @Published var lastNote = ""
+    @Published var inMatch = false
 
     struct OneInfo {
         var name = ""
@@ -375,12 +376,29 @@ final class QZCheatEngine: ObservableObject {
                                enemy: b.enemy != 0, isSelf: b.is_self != 0, team: b.team))
         }
         boxes.sort { $0.dist < $1.dist }
+        // 对局识别：屏内有除自己以外的人 → 在对局里；只有自己/没人 → 大厅/结算
+        let inMatch = boxes.contains { !$0.isSelf }
         DispatchQueue.main.async {
-            self.hits = boxes
-            self.hitCount = boxes.count
-            self.lastNote = "屏内 \(boxes.count) 人"
+            if inMatch {
+                self.hits = boxes
+                self.hitCount = boxes.count
+                self.lastNote = "屏内 \(boxes.count) 人"
+                if self.phase == .running {
+                    self.status = "对局中 · 绘制中"
+                    self.detail = "PID \(self.pid) · 屏内 \(boxes.count)"
+                }
+            } else {
+                self.hits = []
+                self.hitCount = 0
+                self.lastNote = "不在对局（大厅 / 结算）· 进对局自动画"
+                if self.phase == .running {
+                    self.status = "等待对局…"
+                    self.detail = "进对局自动开画，退出自动停"
+                }
+            }
+            self.inMatch = inMatch
         }
-        pushOverlay(boxes)
+        pushOverlay(inMatch ? boxes : [])
     }
 
     // 待命时每秒找一次游戏进程 → 挂接 → 读基址
@@ -447,7 +465,6 @@ final class QZCheatEngine: ObservableObject {
             self.status = "运行中 · 已接上"
             self.detail = "PID \(gpid)"
             self.lastScan = 0
-            if notify { QZNotifier.shared.send("已接上和平精英，开始出框", title: "轻舟一键外挂") }
         }
     }
 
