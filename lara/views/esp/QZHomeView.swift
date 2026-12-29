@@ -48,6 +48,7 @@ struct QZHomeView: View {
     @State private var trackOn = false
     @State private var trackMsg = ""
     @State private var camMsg = ""
+    @State private var rotMsg = ""
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
@@ -454,6 +455,21 @@ struct QZHomeView: View {
 
             if !camMsg.isEmpty {
                 Text(camMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(QZ.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                probeRotation()
+            } label: {
+                Text("找朝向（旋转扫描）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.neon))
+            .disabled(!mgr.dsready || probeBusy)
+
+            if !rotMsg.isEmpty {
+                Text(rotMsg)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(QZ.dim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1254,6 +1270,29 @@ struct QZHomeView: View {
                 camMsg = rc == 0 ? "相机扫完：看「运行日志」的 [cam] 行" : "相机扫描失败 rc=\(rc)"
                 probeBusy = false
                 QZNotifier.shared.send(camMsg)
+            }
+        }
+    }
+
+    private func probeRotation() {
+        guard mgr.dsready else { rotMsg = "先启动内核"; return }
+        guard gamePmap != 0, gameBase != 0 else { rotMsg = "先读游戏内存自检"; return }
+        if probeBusy { return }
+        probeBusy = true
+        rotMsg = "正在找朝向（旋转/四元数扫描）…"
+        let pid = gamePid
+        let pmap = gamePmap
+        let base = gameBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_krw_verbose(0)
+            qz_krw_silent(1)
+            let rc = Int(qz_probe_rotation(UInt32(pid), pmap, base))
+            qz_krw_silent(0)
+            qz_krw_verbose(1)
+            DispatchQueue.main.async {
+                rotMsg = rc == 0 ? "扫完：看「运行日志」的 [rot] 行" : "找朝向失败 rc=\(rc)"
+                probeBusy = false
+                QZNotifier.shared.send(rotMsg)
             }
         }
     }
