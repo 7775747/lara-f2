@@ -50,6 +50,7 @@ struct QZHomeView: View {
     @State private var camMsg = ""
     @State private var rotMsg = ""
     @State private var w2sMsg = ""
+    @State private var cacheMsg = ""
     @State private var probeMsg = ""
     @State private var gamePid: Int32 = 0
     @State private var rcPid: UInt64 = 0
@@ -486,6 +487,21 @@ struct QZHomeView: View {
 
             if !w2sMsg.isEmpty {
                 Text(w2sMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(QZ.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                clearCache()
+            } label: {
+                Text("清缓存（清临时模型文件）")
+            }
+            .buttonStyle(QZGhostButtonStyle(tint: QZ.danger))
+            .disabled(probeBusy)
+
+            if !cacheMsg.isEmpty {
+                Text(cacheMsg)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(QZ.dim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1246,7 +1262,7 @@ struct QZHomeView: View {
         let pmap = gamePmap
         let base = gameBase
         let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "qz.track", qos: .userInitiated))
-        t.schedule(deadline: .now(), repeating: 3.0)
+        t.schedule(deadline: .now(), repeating: 8.0)
         t.setEventHandler {
             qz_krw_verbose(0)
             qz_krw_silent(1)
@@ -1334,6 +1350,30 @@ struct QZHomeView: View {
                 QZNotifier.shared.send(w2sMsg)
             }
         }
+    }
+
+    private func clearCache() {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        var freed: Int64 = 0
+        var n = 0
+        for t in ["krw_tmp", "krw_leak"] {
+            let d = docs.appendingPathComponent(t)
+            if let en = fm.enumerator(at: d, includingPropertiesForKeys: [.fileSizeKey]) {
+                for case let u as URL in en {
+                    if let sz = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) { freed += Int64(sz) }
+                    if (try? fm.removeItem(at: u)) != nil { n += 1 }
+                }
+            }
+        }
+        if let items = try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.fileSizeKey]) {
+            for u in items where u.lastPathComponent.hasPrefix("krw_") || u.lastPathComponent.hasPrefix("debug_leak_") {
+                if let sz = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) { freed += Int64(sz) }
+                if (try? fm.removeItem(at: u)) != nil { n += 1 }
+            }
+        }
+        cacheMsg = String(format: "已清理 %d 个临时文件，释放 %.1f MB", n, Double(freed) / 1048576.0)
+        QZNotifier.shared.send(cacheMsg)
     }
 
     private func readGameImage() {
