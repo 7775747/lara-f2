@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 enum QZ {
     static let bgTop    = Color(red: 0.035, green: 0.055, blue: 0.085)
@@ -32,14 +33,30 @@ enum QZ {
 /// 整页背景：深色渐变 + 两团霓虹光晕。
 struct QZBackground: View {
     var tint: Color = QZ.neon
+    @AppStorage("qcBgTheme") private var bgTheme = 2
 
     var body: some View {
-        // 扁平深色底：去掉光晕/模糊，干净利落
         ZStack {
             Color(red: 0.045, green: 0.048, blue: 0.056)
+            if bgTheme == 1 {
+                Circle().fill(QZ.cyan.opacity(0.14)).frame(width: 340, height: 340).blur(radius: 120).offset(x: -130, y: -280)
+                Circle().fill(QZ.violet.opacity(0.14)).frame(width: 380, height: 380).blur(radius: 130).offset(x: 150, y: 320)
+            } else if bgTheme == 2 {
+                Circle().fill(QZ.cyan.opacity(0.18)).frame(width: 300, height: 300).blur(radius: 110).offset(x: -120, y: -300)
+                Circle().fill(QZ.neon.opacity(0.12)).frame(width: 340, height: 340).blur(radius: 120).offset(x: 140, y: 330)
+            } else if bgTheme == 3 {
+                if let ui = UIImage(contentsOfFile: QZBackground.bgPhotoPath()) {
+                    Image(uiImage: ui).resizable().scaledToFill().blur(radius: 18).opacity(0.55)
+                }
+            }
             LinearGradient(colors: [Color.white.opacity(0.03), Color.clear], startPoint: .top, endPoint: .center)
         }
         .ignoresSafeArea()
+    }
+
+    static func bgPhotoPath() -> String {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("bg.jpg").path
     }
 }
 
