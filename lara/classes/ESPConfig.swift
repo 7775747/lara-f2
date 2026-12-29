@@ -40,14 +40,15 @@ final class ESPConfig: ObservableObject {
     @Published var aimSpeed: Double  { didSet { d.set(aimSpeed, forKey: "qz.aim.speed") } }
 
     private init() {
+        let dd = UserDefaults.standard
         func b(_ key: String, _ fallback: Bool) -> Bool {
-            return d.object(forKey: key) == nil ? fallback : d.bool(forKey: key)
+            return dd.object(forKey: key) == nil ? fallback : dd.bool(forKey: key)
         }
         func n(_ key: String, _ fallback: Double) -> Double {
-            return d.object(forKey: key) == nil ? fallback : d.double(forKey: key)
+            return dd.object(forKey: key) == nil ? fallback : dd.double(forKey: key)
         }
         func i(_ key: String, _ fallback: Int) -> Int {
-            return d.object(forKey: key) == nil ? fallback : d.integer(forKey: key)
+            return dd.object(forKey: key) == nil ? fallback : dd.integer(forKey: key)
         }
 
         enabled = b("qz.draw.enabled", false)
