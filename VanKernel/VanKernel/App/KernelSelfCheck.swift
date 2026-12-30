@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.0.0 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.0.1 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -21,6 +21,10 @@ final class VKKernelModel: ObservableObject {
     @Published var deviceLine = ""
     @Published var tableLine = ""
     @Published var tableOK = false
+    @Published var offsetsLine = ""
+    @Published var offsetsOK = false
+    @Published var remoteLine = ""
+    @Published var refreshing = false
     @Published var skipIds: [String] = []
     @Published var history: [String] = []
 
@@ -76,7 +80,7 @@ final class VKKernelModel: ObservableObject {
         d.synchronize()
     }
 
-    /// 启动时：机型表匹配（未命中 fail-closed）
+    /// 启动时：机型表 + ios-offsets-db 偏移表匹配（未命中 fail-closed）
     func bootstrap() {
         deviceLine = "\(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build)"
         if let e = VKDeviceCatalog.shared.matchCurrent() {
@@ -86,6 +90,27 @@ final class VKKernelModel: ObservableObject {
             tableOK = false
             tableLine = VKDeviceCatalog.shared.matchError ?? "机型表未命中 → 不支持"
         }
+        if let e = VKOffsetsDB.shared.match(machine: VKDeviceCatalog.machine, build: VKDeviceCatalog.build) {
+            offsetsOK = true
+            offsetsLine = "偏移表命中：v\(e.version) \(e.build) · \(e.offsets) 条（内置 \(VKOffsetsDB.shared.bundleCount) 份）"
+        } else {
+            offsetsOK = false
+            offsetsLine = "ios-offsets-db 未收录 \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build) → 不支持"
+        }
+    }
+
+    /// 联网更新偏移表（多来源按序回退；成功后覆盖本地）
+    func refreshOffsets() {
+        guard !refreshing else { return }
+        refreshing = true
+        remoteLine = "联网更新中…（profiles 服务 → GitHub API → jsDelivr → ghproxy → raw）"
+        let ver = VKOffsetsDB.shared.match(machine: VKDeviceCatalog.machine, build: VKDeviceCatalog.build)?.version
+        VKOffsetsDB.shared.refresh(machine: VKDeviceCatalog.machine, build: VKDeviceCatalog.build,
+                                   version: ver) { ok, msg in
+            self.refreshing = false
+            self.remoteLine = msg
+            if ok { self.bootstrap() }
+        }
     }
 
     /// 「开启内核」：机型表未命中不执行；自检未过就停
@@ -93,6 +118,10 @@ final class VKKernelModel: ObservableObject {
         guard !injecting else { return }
         guard VKDeviceCatalog.shared.matchCurrent() != nil else {
             tip = "不支持此机型/系统，不会执行：\(VKDeviceCatalog.shared.matchError ?? "")"
+            return
+        }
+        guard offsetsOK else {
+            tip = "ios-offsets-db 没有本机偏移表，不执行（fail-closed）"
             return
         }
         if ready || vk_kernel_ready() != 0 {
@@ -108,6 +137,16 @@ final class VKKernelModel: ObservableObject {
         tip = "正在开启内核…（Terminus ANE → kread/kwrite）"
         DispatchQueue.global(qos: .userInitiated).async {
             let pr = vk_profile_prepare()
+            // 用 ios-offsets-db 的表覆盖/补齐偏移（远端表优先，其次包内表）
+            var applyNote = ""
+            if let eff = VKOffsetsDB.shared.effectiveValues(machine: VKDeviceCatalog.machine,
+                                                            build: VKDeviceCatalog.build) {
+                let r = VKOffsetsDB.shared.apply(eff.values)
+                applyNote = "偏移表 \(eff.source)：\(eff.values.count) 条 → off_* 命中 \(r.applied)（未映射 \(r.missing)）"
+            } else {
+                applyNote = "偏移表取不到（fail-closed）"
+            }
+            DispatchQueue.main.async { self.remoteLine = applyNote }
             let rc: Int32 = (pr == 0) ? vk_kernel_start() : Int32(pr)
             let st = String(cString: vk_status_text())
             DispatchQueue.main.async {
