@@ -82,6 +82,12 @@ workflows:
       - name: Bundle offsets db (ios-offsets-db 27.x 全量偏移)
         script: |
           python3 tools/fetch_offsets_db.py build_van/Build/Products/Release-iphoneos
+      - name: Bundle RemoteCall profiles (L1ght 按 machine+build)
+        script: |
+          APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          mkdir -p "$APP/remotecall_profiles"
+          cp tools/data/remotecall_profiles.json.gz "$APP/remotecall_profiles/remotecall_profiles.json.gz"
+          ls -l "$APP/remotecall_profiles"
       - name: Package IPA
         script: |
           APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
