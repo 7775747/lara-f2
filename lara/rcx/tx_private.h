@@ -37,6 +37,9 @@ typedef struct {
 /// Returns the lock frame and thread fields decoded from the exact kernel's
 /// thread_set_exception_ports instruction flow. Offsets and the exception
 /// action size are byte distances from their named object or frame pointer.
+FOUNDATION_EXPORT extern int gQzOvN;
+FOUNDATION_EXPORT extern float gQzOvRects[128];
+
 FOUNDATION_EXPORT int tx_remotecall_stack_layout(
     KRWRemoteCallStackLayout *layout);
 
