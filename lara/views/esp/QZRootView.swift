@@ -158,6 +158,16 @@ struct QZHomePage: View {
                     .font(.system(size: 11)).foregroundColor(VK.dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                Button {
+                    eng.startJSOverlay()
+                } label: {
+                    Text(eng.jsStarted ? "悬浮绘制：已开启 ✓" : "启动悬浮绘制（SpringBoard 悬浮窗）")
+                        .font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+
                 VKMenuRow(icon: "scope", title: "绘制功能", sub: "名字 / 血条 / 距离 / 队标 / 预警 / 射线") { page = .draw }
                 VKMenuRow(icon: "shippingbox.fill", title: "物资功能", sub: "还在做") { page = .loot }
                 VKMenuRow(icon: "slider.horizontal.3", title: "绘图设置", sub: "框样式 / 颜色 / 线宽 / 帧率") { page = .settings }
@@ -1102,6 +1112,11 @@ final class QZCheatEngine: ObservableObject {
     @Published var hitCount = 0
     @Published var lastNote = ""
     @Published var inMatch = false
+    @Published var jsStarted = false
+    private var jsStarting = false
+    private var lastJSTry: TimeInterval = 0
+    private var lastFileKey = ""
+    private var fileWarned = false
 
     struct OneInfo {
         var name = ""
@@ -1170,6 +1185,7 @@ final class QZCheatEngine: ObservableObject {
     func stop() {
         timer?.cancel()
         timer = nil
+        stopJSOverlay()
         if ovReady, let proc = laramgr.shared.sbProc {
             qz_ov_destroy(proc, ovHandle)
         }
@@ -1181,6 +1197,91 @@ final class QZCheatEngine: ObservableObject {
         hits = []
         hitCount = 0
         qzAutoMode = false
+    }
+
+    // MARK: - QuickLoader 悬浮绘制（SpringBoard persistent session + JavaScriptCore）
+
+    /// 在 SpringBoard 里开透明悬浮窗画框（QuickLoader JS）。会话没开会先 rcinit。
+    func startJSOverlay() {
+        guard !jsStarted, !jsStarting else { return }
+        let nowT = CACurrentMediaTime()
+        if nowT - lastJSTry < 1.0 { return }
+        lastJSTry = nowT
+        let m = laramgr.shared
+        guard m.dsready else {
+            detail = "内核未就绪，先点「开启绘制」"
+            return
+        }
+        if m.rcready, let proc = m.sbProc {
+            jsStarting = true
+            let sb = UIScreen.main.bounds
+            let sw = Double(min(sb.width, sb.height))
+            let sh = Double(max(sb.width, sb.height))
+            let sc = Double(UIScreen.main.scale)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                qz_rc_set_session(proc, Int32(proc.pid))
+                let ok = qz_overlay_start_with_size(sw, sh, sc)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.jsStarting = false
+                    self.jsStarted = ok
+                    if ok {
+                        self.detail = "悬浮窗绘制已开启（SpringBoard + QuickLoader）"
+                        print("[qzjs] overlay started sw=\(sw) sh=\(sh) sc=\(sc)")
+                    } else {
+                        self.detail = "QuickLoader 启动失败（看日志 [QZJS] / [JS] 行）"
+                        print("[qzjs] overlay start failed")
+                    }
+                }
+            }
+        } else if !m.rcrunning {
+            jsStarting = true
+            detail = "正在连 SpringBoard 会话（RemoteCall）…"
+            m.rcinit(process: "SpringBoard") { [weak self] ok in
+                guard let self else { return }
+                self.jsStarting = false
+                self.lastJSTry = 0
+                if ok {
+                    DispatchQueue.main.async { self.startJSOverlay() }
+                } else {
+                    self.detail = "SpringBoard 会话失败（看日志 remote call init）"
+                }
+            }
+        }
+    }
+
+    func stopJSOverlay() {
+        guard jsStarted || jsStarting else { return }
+        jsStarted = false
+        jsStarting = false
+        DispatchQueue.global(qos: .userInitiated).async {
+            qz_overlay_stop()
+        }
+    }
+
+    /// 把要画的框写进共享文件 /var/mobile/Library/Caches/van_box.dat（点坐标，横屏）
+    private func writeVanBoxFile(_ list: [QZBox]) {
+        let sc = Double(screenScale > 0 ? screenScale : 3.0)
+        var parts: [String] = [String(list.count)]
+        for b in list {
+            let r = b.rect
+            parts.append(String(format: "%.1f", Double(r.origin.x) / sc))
+            parts.append(String(format: "%.1f", Double(r.origin.y) / sc))
+            parts.append(String(format: "%.1f", Double(r.size.width) / sc))
+            parts.append(String(format: "%.1f", Double(r.size.height) / sc))
+        }
+        let text = parts.joined(separator: " ")
+        if text == lastFileKey { return }
+        lastFileKey = text
+        let url = URL(fileURLWithPath: "/var/mobile/Library/Caches/van_box.dat")
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            if !fileWarned {
+                fileWarned = true
+                print("[qzjs] van_box.dat 写入失败: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// 从 Documents 里导入 profile（签名 JSON 信封）：验签通过就写缓存并当场生效
@@ -1221,6 +1322,7 @@ final class QZCheatEngine: ObservableObject {
     func safeDisconnect() {
         timer?.cancel()
         timer = nil
+        stopJSOverlay()
         if ovReady, let proc = laramgr.shared.sbProc {
             qz_ov_destroy(proc, ovHandle)
         }
@@ -1254,6 +1356,15 @@ final class QZCheatEngine: ObservableObject {
         carrier = laramgr.shared.mteSafeMode ? "socket 载体" : (laramgr.shared.mteDegradedMode ? "ANE 直读" : "—")
         lastNote = ""
         startTimer()
+        // 待命时先把 SpringBoard 会话（RemoteCall）连好，进对局直接开 QuickLoader 悬浮窗
+        DispatchQueue.main.async {
+            let m = laramgr.shared
+            if m.dsready, !m.rcready, !m.rcrunning {
+                m.rcinit(process: "SpringBoard") { ok in
+                    print("[qzjs] warm SpringBoard rcinit ok=\(ok)")
+                }
+            }
+        }
         if carrier == "ANE 直读" { tryCarrierRetry(times: 3) }
         queue.async { [weak self] in
             let ud2 = UserDefaults.standard
@@ -1370,12 +1481,14 @@ final class QZCheatEngine: ObservableObject {
                                enemy: b.enemy != 0, isSelf: b.is_self != 0, team: b.team))
         }
         boxes.sort { $0.dist < $1.dist }
-        let ovN = min(boxes.count, 32)
+        let enemies = boxes.filter { !$0.isSelf && $0.enemy }
+        let ovN = min(enemies.count, 32)
         qz_set_ov_count(Int32(ovN))
         for i in 0..<ovN {
-            let r = boxes[i].rect
+            let r = enemies[i].rect
             qz_set_ov_rect(Int32(i), Float(r.origin.x), Float(r.origin.y), Float(r.size.width), Float(r.size.height))
         }
+        writeVanBoxFile(Array(enemies.prefix(32)))
         var dirBuf = [qz_dir_t](repeating: qz_dir_t(), count: 32)
         let dn = max(0, Int(qz_last_dirs(&dirBuf, 32)))
         var dirs: [QZDir] = []
@@ -1399,6 +1512,7 @@ final class QZCheatEngine: ObservableObject {
                 if self.phase == .running {
                     self.status = "对局中 · 绘制中"
                     self.detail = "PID \(self.pid) · 屏内 \(boxes.count)"
+                    self.startJSOverlay()
                 }
             } else {
                 self.hits = []
