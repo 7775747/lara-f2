@@ -24,6 +24,7 @@
 #import "screentime.h"
 #import "cy_compat.h"
 #import "Hotd0gShim.h"
+int qz_term_overlay_run(void);
 
 #import <zlib.h>
 
