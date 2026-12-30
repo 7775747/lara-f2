@@ -79,6 +79,9 @@ workflows:
       - name: Bundle device profiles (Terminus/Cyanide 全量机型表)
         script: |
           python3 tools/fetch_device_profiles.py build_van/Build/Products/Release-iphoneos
+      - name: Bundle offsets db (ios-offsets-db 27.x 全量偏移)
+        script: |
+          python3 tools/fetch_offsets_db.py build_van/Build/Products/Release-iphoneos
       - name: Package IPA
         script: |
           APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
