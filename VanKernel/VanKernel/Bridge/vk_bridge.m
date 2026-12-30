@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/sysctl.h>
+#include <zlib.h>
 
 #include "libkrw.h"
 #include "offsets.h"
@@ -107,4 +108,20 @@ int vk_kwrite64(uint64_t addr, uint64_t val) {
 
 int vk_kread64_checked(uint64_t addr, uint64_t *out) {
     return kread64(addr, out);
+}
+
+int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *outLen) {
+    if (!src || !dst || !srclen || !dstcap) return -1;
+    z_stream zs;
+    memset(&zs, 0, sizeof(zs));
+    if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) return -2;
+    zs.next_in = (Bytef *)src;
+    zs.avail_in = (uInt)srclen;
+    zs.next_out = (Bytef *)dst;
+    zs.avail_out = (uInt)dstcap;
+    int rc = inflate(&zs, Z_FINISH);
+    size_t n = (size_t)zs.total_out;
+    inflateEnd(&zs);
+    if (outLen) *outLen = n;
+    return rc == Z_STREAM_END ? 0 : -3;
 }
