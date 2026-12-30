@@ -148,6 +148,10 @@ final class QZCheatEngine: ObservableObject {
     private var boxBuf = [qz_box_t](repeating: qz_box_t(), count: 32)
     private var lastUI: TimeInterval = 0
     private var lastMatchLog: TimeInterval = 0
+    // 同一次游戏进程只走一次 vm_map 找主程序段（vm_map 条目在加载/切换时会变，反复走容易踩到释放的条目）
+    private var baseCachePid: Int32 = 0
+    private var baseCache: UInt64 = 0
+    private var baseCacheSize: UInt64 = 0
 
     // MARK: 控制（主线程调用）
 
@@ -352,7 +356,7 @@ final class QZCheatEngine: ObservableObject {
         let n = Int(qz_live_boxes(UInt32(pid), pmap, base, &boxBuf, 32))
         if n < 0 {
             failCount += 1
-            if failCount >= 60 {
+            if failCount >= 600 {
                 failCount = 0
                 resetGame()
                 DispatchQueue.main.async {
@@ -447,13 +451,23 @@ final class QZCheatEngine: ObservableObject {
         }
         var b: UInt64 = 0
         var sz: UInt64 = 0
-        qz_krw_verbose(0)
-        let rc2 = Int(qz_find_main_image(UInt32(gpid), pm, &b, &sz))
-        qz_krw_verbose(1)
+        var rc2 = 0
+        if baseCachePid == gpid, baseCache != 0 {
+            var hdr: UInt64 = 0
+            if krw_pid_read_in_pmap(pm, baseCache, &hdr, 8) == 0, (hdr & 0xffffffff) == 0xfeedfacf {
+                b = baseCache; sz = baseCacheSize; rc2 = 1
+            }
+        }
+        if rc2 != 1 {
+            qz_krw_verbose(0)
+            rc2 = Int(qz_find_main_image(UInt32(gpid), pm, &b, &sz))
+            qz_krw_verbose(1)
+        }
         guard rc2 == 1, b != 0 else {
             DispatchQueue.main.async { self.detail = "读基址失败 rc=\(rc2)，下一秒重试" }
             return
         }
+        baseCachePid = gpid; baseCache = b; baseCacheSize = sz
         pid = gpid
         pmap = pm
         base = b
