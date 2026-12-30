@@ -50,6 +50,7 @@ struct VKProbeRoot: View {
 
             Button { step0() } label: { label("⓪ 注入内核") }
             Button { step1() } label: { label("① Duo 远程调用自检（getpid）") }
+            Button { step1b() } label: { label("①b Duo 非主线程自检（实验，不挂主线程）") }
             Button { step2() } label: { label("② Duo 悬浮窗画框（3 个测试框）") }
             Button { step3() } label: { label("③ 停止绘制循环") }
             Button {
@@ -154,6 +155,22 @@ struct VKProbeRoot: View {
             DispatchQueue.main.async {
                 QZRegistry.shared.selfcheckAll()
                 self.tip = ok ? "① \(msg) pid=\(QZDuoProbe.shared.pid)" : "① \(msg)"
+            }
+        }
+    }
+
+    // ①b 非主线程（线程表第二个线程）Duo 自检：验证「不挂主线程」路径是否可行
+    private func step1b() {
+        tip = "①b 非主线程 Duo getpid 自检中…（Cyanide 实测此路止于 post-wake trigger）"
+        NSLog("[vkprobe] step1b duo nonmain getpid selfcheck")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = qz_duo_selfcheck_nonmain()
+            DispatchQueue.main.async {
+                if r > 0 {
+                    self.tip = "①b 非主线程 Duo OK：pid=\(r)（不挂主线程路径可用）"
+                } else {
+                    self.tip = "①b 非主线程 Duo 失败 rc=\(r)（参考实现同样止于 post-wake；走 ① 主线程 + live pump）"
+                }
             }
         }
     }
