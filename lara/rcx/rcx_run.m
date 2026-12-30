@@ -6,6 +6,7 @@
 #import "duo_milestone.h"
 #import "duo_worker_io.h"
 #import "krw.h"
+#import "libkrw.h"
 
 static int qz_duo_run(void) {
     RCDuoWorkerIOPrepareLocalToken();
@@ -111,4 +112,31 @@ int qz_sb_probe(void) {
     }
     fflush(stdout);
     return 0;
+}
+
+int qz_sb_lv_off(void) {
+    NSString *e = nil;
+    if (!RCDemoResolveTarget(&e)) { printf("[lvoff] 布局失败\n"); return -9; }
+    const RCDemoLayout *L = RCDemoCurrentLayout();
+    if (!L) return -9;
+    pid_t sb = RCDemoPIDForName("SpringBoard");
+    uint64_t proc = 0;
+    if (sb <= 0 || !RCDemoResolveProcByPID(sb, &proc, &e)) { printf("[lvoff] SB proc 失败\n"); return -10; }
+    uint64_t ro = 0;
+    tx_kreadbuf(proc + L->proc_ro, &ro, 8);
+    uint64_t v = 0;
+    tx_kreadbuf(ro + 0x24, &v, 8);
+    printf("[lvoff] sb proc=0x%llx ro=0x%llx csflags=0x%08x REQUIRE_LV=%d\n",
+           (unsigned long long)proc, (unsigned long long)ro, (uint32_t)v,
+           ((uint32_t)v >> 13) & 1);
+    fflush(stdout);
+    if (!((uint32_t)v & 0x2000u)) { printf("[lvoff] 没有 REQUIRE_LV，无需改\n"); return 0; }
+    uint64_t nv = v & ~0x2000ULL;
+    int w = kwrite64_exact(ro + 0x24, nv);
+    uint64_t chk = 0;
+    tx_kreadbuf(ro + 0x24, &chk, 8);
+    printf("[lvoff] write rc=%d want=0x%08x readback=0x%08x %s\n", w, (uint32_t)nv,
+           (uint32_t)chk, (chk == nv) ? "OK" : "FAIL");
+    fflush(stdout);
+    return (chk == nv) ? 0 : -11;
 }
