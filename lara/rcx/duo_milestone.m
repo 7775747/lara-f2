@@ -6,6 +6,7 @@
 
 #import <dlfcn.h>
 #import <errno.h>
+#import <math.h>
 #import <mach/arm/thread_status.h>
 #import <mach/mach.h>
 #import <mach/mach_port.h>
@@ -2659,28 +2660,86 @@ static BOOL RCDuoRunOverlay(
             }
         }
         if (keyStr && typeStr) {
+            /* 朝向：scene.interfaceOrientation 3/4 = SpringBoard 场景横屏，坐标直接对应；
+             * 1/2 = 竖屏窗口，按「home 键在右」的横屏映射旋转（x=SW-y-h, y=x, w=h, h=w）。 */
+            uint64_t qzOrient = 0;
+            RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, scene,
+                "interfaceOrientation", 0, 0, 0, 0, 0, &qzOrient, logger,
+                error);
+            int qzRot = (qzOrient == 3 || qzOrient == 4) ? 0 : 1;
+            double qzSW = gQzOvSW > 50.0 ? gQzOvSW : 402.0;
+            double qzSH = gQzOvSH > 50.0 ? gQzOvSH : 874.0;
+            int qzLastVis[32];
+            double qzLastR[32][4];
+            memset(qzLastVis, 0, sizeof(qzLastVis));
+            memset(qzLastR, 0, sizeof(qzLastR));
+            gQzOvStop = 0;
+            /* 每帧让 SpringBoard 主线程跑 30ms run loop 用的秒数串 "0.030"（0x360 处，循环内不会被覆盖） */
+            {
+                uint64_t qzPumpStr[10] = {0};
+                memcpy(qzPumpStr, "0.030", 6);
+                arguments[0] = buffer + 0x360;
+                (void)RCDuoRemoteDispatch(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, setjmpFn, arguments, 1, qzPumpStr, 10,
+                    NULL, logger, error, @"pump-str");
+            }
+            RCLog(logger,
+                @"RC DUO OVERLAY geom sw=%.0f sh=%.0f orient=%llu rot=%d boxes=%d",
+                qzSW, qzSH, (unsigned long long)qzOrient, qzRot, gQzOvN);
             for (int fr = 0; fr < 1800; ++fr) {
+                if (gQzOvStop) {
+                    RCLog(logger, @"RC DUO OVERLAY stop at frame=%d", fr);
+                    break;
+                }
                 int n = gQzOvN;
                 if (n < 0) n = 0;
                 if (n > 32) n = 32;
                 for (int bi = 0; bi < 32; ++bi) {
                     if (!boxViews[bi]) continue;
                     if (bi >= n) {
-                        RCDuoRemoteMessage(signer, targetThread,
-                            targetOriginalOptions, exceptionPort, pending,
-                            pendingActive, objcMsgSend, boxViews[bi],
-                            "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error);
+                        if (qzLastVis[bi]) {
+                            RCDuoRemoteMessage(signer, targetThread,
+                                targetOriginalOptions, exceptionPort, pending,
+                                pendingActive, objcMsgSend, boxViews[bi],
+                                "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error);
+                            qzLastVis[bi] = 0;
+                        }
                         continue;
                     }
-                    uint64_t dd[10] = {0};
                     double x = gQzOvRects[bi * 4 + 0];
                     double y = gQzOvRects[bi * 4 + 1];
                     double w = gQzOvRects[bi * 4 + 2];
                     double h = gQzOvRects[bi * 4 + 3];
-                    memcpy(&dd[0], &x, 8);
-                    memcpy(&dd[1], &y, 8);
-                    memcpy(&dd[2], &w, 8);
-                    memcpy(&dd[3], &h, 8);
+                    double rx = x, ry = y, rw = w, rh = h;
+                    if (qzRot == 1) {
+                        rx = qzSW - y - h;
+                        ry = x;
+                        rw = h;
+                        rh = w;
+                    } else if (qzRot == 2) {
+                        rx = y;
+                        ry = qzSH - x - w;
+                        rw = h;
+                        rh = w;
+                    }
+                    if (qzLastVis[bi] &&
+                        fabs(qzLastR[bi][0] - rx) < 0.5 &&
+                        fabs(qzLastR[bi][1] - ry) < 0.5 &&
+                        fabs(qzLastR[bi][2] - rw) < 0.5 &&
+                        fabs(qzLastR[bi][3] - rh) < 0.5) {
+                        continue;
+                    }
+                    qzLastR[bi][0] = rx;
+                    qzLastR[bi][1] = ry;
+                    qzLastR[bi][2] = rw;
+                    qzLastR[bi][3] = rh;
+                    uint64_t dd[10] = {0};
+                    memcpy(&dd[0], &rx, 8);
+                    memcpy(&dd[1], &ry, 8);
+                    memcpy(&dd[2], &rw, 8);
+                    memcpy(&dd[3], &rh, 8);
                     arguments[0] = buffer + 0x380;
                     if (!RCDuoRemoteDispatch(signer, targetThread,
                             targetOriginalOptions, exceptionPort, pending,
@@ -2698,12 +2757,29 @@ static BOOL RCDuoRunOverlay(
                         pendingActive, objcMsgSend, boxViews[bi],
                         "setValue:forKey:", 2, val, keyStr, 0, 0, NULL,
                         logger, error);
-                    RCDuoRemoteMessage(signer, targetThread,
-                        targetOriginalOptions, exceptionPort, pending,
-                        pendingActive, objcMsgSend, boxViews[bi],
-                        "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error);
+                    if (!qzLastVis[bi]) {
+                        RCDuoRemoteMessage(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, objcMsgSend, boxViews[bi],
+                            "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error);
+                        qzLastVis[bi] = 1;
+                    }
                 }
-                usleep(33000);
+                /* 不再 usleep 把 SpringBoard 主线程一直停住：让它自己的 run loop
+                 * 跑 30ms（CFRunLoopRunInMode），SpringBoard 保持可响应。 */
+                {
+                    arguments[0] = buffer + 0x360;
+                    (void)RCDuoRemoteDispatch(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, atofFn, arguments, 1, NULL, 0,
+                        NULL, logger, error, @"pump-atof");
+                    arguments[0] = runLoopMode;
+                    arguments[1] = 0;
+                    (void)RCDuoRemoteDispatch(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, runLoopFn, arguments, 2, NULL, 0,
+                        NULL, logger, error, @"pump-runloop");
+                }
             }
         }
     }
