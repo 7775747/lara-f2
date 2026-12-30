@@ -133,6 +133,7 @@ struct QZHomePage: View {
 
                 HStack(spacing: 10) {
                     Button {
+                        if eng.phase == .idle { eng.start() }
                         _ = launch_app("com.tencent.tmgp.pubgmhd")
                     } label: {
                         Text("打开游戏").font(.system(size: 16, weight: .bold)).foregroundColor(.black)
