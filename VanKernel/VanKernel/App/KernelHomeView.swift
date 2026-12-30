@@ -1,6 +1,6 @@
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.0.0 —— 首页 = 刷入内核页
+//  Van-内核 v1.0.1 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -21,13 +21,13 @@ struct KernelHomeView: View {
         }
         .background(Color(red: 0.055, green: 0.06, blue: 0.09).ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear { model.bootstrap() }
+        .onAppear { model.bootstrap(); model.refreshOffsets() }
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.0.0").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.0.1").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("清除跳过记录") {
                 model.clearSkips()
@@ -50,6 +50,28 @@ struct KernelHomeView: View {
                 Text(model.tableLine)
                     .font(.system(size: 11))
                     .foregroundColor(model.tableOK ? .green.opacity(0.85) : .red.opacity(0.9))
+            }
+            HStack(alignment: .top, spacing: 6) {
+                Text(model.offsetsOK ? "✅" : "❌").font(.system(size: 13))
+                Text(model.offsetsLine)
+                    .font(.system(size: 11))
+                    .foregroundColor(model.offsetsOK ? .green.opacity(0.85) : .red.opacity(0.9))
+            }
+            if !model.remoteLine.isEmpty {
+                HStack(alignment: .top, spacing: 6) {
+                    Text("🔄").font(.system(size: 11))
+                    Text(model.remoteLine).font(.system(size: 10)).foregroundColor(.gray)
+                }
+            }
+            HStack(spacing: 8) {
+                Button(model.refreshing ? "联网更新中…" : "联网更新偏移表") { model.refreshOffsets() }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.white.opacity(0.10))
+                    .cornerRadius(8)
+                    .disabled(model.refreshing)
+                Spacer()
             }
             HStack(alignment: .top, spacing: 6) {
                 Text(model.ready ? "✅" : "❓").font(.system(size: 13))
