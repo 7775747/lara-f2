@@ -82,23 +82,30 @@ int qz_target_layout_check(void) {
     return sb > 0 ? (int)sb : -8;
 }
 
-// 自检：Duo 远程调用（tx_duo_getpid，6.9.42–44 已验证路径）。返回 getpid 结果(>0)，负数=失败
-int qz_duo_selfcheck(void) {
+// 自检：Duo 远程调用（tx_duo_getpid）。nonmain=0 主线程（+ live pump 路径，已验证），
+// nonmain=1 线程表第二个线程（不挂主线程，Cyanide targetNonMain 选法）。
+int qz_duo_selfcheck_mode(int nonmain) {
     RCDuoWorkerIO io;
     if (!qz_duo_worker_open(&io)) return -21;
     NSError *error = nil;
     pid_t pid = 0;
-    BOOL ok = tx_duo_getpid(&pid, ^(NSString *line) {
+    tx_log_block_t lg = ^(NSString *line) {
         printf("[rcx] %s\n", line.UTF8String);
         fflush(stdout);
-    }, &error);
+    };
+    BOOL ok = nonmain ? tx_duo_getpid_nonmain(&pid, lg, &error)
+                      : tx_duo_getpid(&pid, lg, &error);
     qz_duo_worker_close(&io);
-    printf("[selfcheck] duo getpid ok=%d pid=%d err=%s\n", ok ? 1 : 0, (int)pid,
+    printf("[selfcheck] duo getpid mode=%s ok=%d pid=%d err=%s\n",
+           nonmain ? "nonmain" : "main", ok ? 1 : 0, (int)pid,
            error ? error.localizedDescription.UTF8String : "-");
     fflush(stdout);
     if (!ok || pid <= 0) return -22;
     return (int)pid;
 }
+
+int qz_duo_selfcheck(void) { return qz_duo_selfcheck_mode(0); }
+int qz_duo_selfcheck_nonmain(void) { return qz_duo_selfcheck_mode(1); }
 
 int qz_term_overlay_run(void) {
     NSString *e = nil;
