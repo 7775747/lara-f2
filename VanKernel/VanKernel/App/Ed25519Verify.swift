@@ -1,0 +1,21 @@
+//
+//  Ed25519Verify.swift
+//  Van-内核 v1.0.0 —— offsets profile 签名校验（CryptoKit）
+//
+
+import Foundation
+import CryptoKit
+
+@_cdecl("lara_swift_ed25519_verify")
+public func lara_swift_ed25519_verify(_ pub: UnsafePointer<UInt8>,
+                                      _ msg: UnsafePointer<UInt8>,
+                                      _ msgLen: Int,
+                                      _ sig: UnsafePointer<UInt8>,
+                                      _ sigLen: Int) -> Bool {
+    guard sigLen == 64 else { return false }
+    let keyData = Data(bytes: pub, count: 32)
+    guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData) else { return false }
+    let signature = Data(bytes: sig, count: sigLen)
+    let message = Data(bytes: msg, count: msgLen)
+    return key.isValidSignature(signature, for: message)
+}
