@@ -944,32 +944,11 @@ struct QZDiagPage: View {
             }
             VKCard(title: "工具") {
                 VStack(spacing: 10) {
-                    diagButton("启动悬浮窗（Terminus Demo）") {
-                        DispatchQueue.global().async {
-                            let r = qz_term_overlay_run()
-                            DispatchQueue.main.async {
-                                tip = r == 0 ? "悬浮窗已启动 ✓" : (r == -12 ? "悬浮窗失败：先重启手机再点一次" : "悬浮窗失败（\(r)）")
-                            }
-                        }
-                    }
                     diagButton("探针：SpringBoard 的 csflags") {
                         DispatchQueue.global().async {
                             let r = qz_sb_probe()
                             DispatchQueue.main.async { tip = "探针跑完（\(r)），看日志 [probe] 行" }
                         }
-                    }
-                    diagButton("小雷达（画中画）") {
-                        QZPipRadar.shared.feeds = {
-                            let sw = max(1.0, eng.screenW), sh = max(1.0, eng.screenH)
-                            return eng.hits.filter { $0.enemy }.map { b in
-                                (x: CGFloat((b.rect.midX - sw / 2) / (sw / 2)),
-                                 y: CGFloat((sh / 2 - b.rect.midY) / (sh / 2)), e: true)
-                            }
-                        }
-                        if let w = UIApplication.shared.connectedScenes
-                            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
-                            tip = QZPipRadar.shared.start(on: w)
-                        } else { tip = "找不到窗口" }
                     }
                     diagButton("复制日志") {
                         UIPasteboard.general.string = globallogger.allLogText()
