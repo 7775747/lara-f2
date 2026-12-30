@@ -125,9 +125,7 @@ struct QZHomePage: View {
 
                 VKCard(title: "设备信息") {
                     VStack(spacing: 8) {
-                        VKInfoRow("到期时间", "永久")
                         VKInfoRow("系统", "iOS \(UIDevice.current.systemVersion)")
-                        VKInfoRow("序列号", "—")
                         VKInfoRow("UDID", udid)
                         VKInfoRow("设备型号", model)
                     }
@@ -143,7 +141,7 @@ struct QZHomePage: View {
                     }
                     .buttonStyle(.plain)
                     Button {
-                        if eng.phase == .idle { eng.start() } else { eng.stop() }
+                        if eng.phase == .idle { eng.start() } else { eng.safeDisconnect() }
                     } label: {
                         Text(eng.phase == .idle ? "开启绘制" : (eng.phase == .injecting ? "注入中…" : "关闭绘制"))
                             .font(.system(size: 16, weight: .bold)).foregroundColor(.black)
@@ -317,14 +315,111 @@ struct QZLootOptions: View {
     }
 }
 
+struct QZSampleBox: View {
+    let styleIdx: Int
+    @AppStorage("qcTheme") private var theme = 0
+    @AppStorage("qcOutline") private var boxOutline = true
+    @AppStorage("qcLineW") private var lineW = 1.6
+    @AppStorage("qcOpacity") private var opacity = 1.0
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let lw = CGFloat(max(1.0, min(3.0, lineW)))
+            let alpha = max(0.25, min(1.0, opacity))
+            let r = CGRect(x: 13, y: 9, width: sz.width - 26, height: sz.height - 18)
+            let c: Color
+            switch theme {
+            case 0: c = Color(red: 0.45, green: 1.0, blue: 0.45)
+            case 1: c = Color(red: 0.40, green: 0.80, blue: 1.0)
+            case 2: c = Color(red: 0.70, green: 0.50, blue: 1.0)
+            default: c = Color(red: 1.0, green: 0.75, blue: 0.25)
+            }
+            let p: Path
+            if styleIdx == 1 {
+                var q = Path()
+                let L = max(4.0, min(r.width, r.height) * 0.28)
+                q.move(to: CGPoint(x: r.minX, y: r.minY + L)); q.addLine(to: CGPoint(x: r.minX, y: r.minY)); q.addLine(to: CGPoint(x: r.minX + L, y: r.minY))
+                q.move(to: CGPoint(x: r.maxX - L, y: r.minY)); q.addLine(to: CGPoint(x: r.maxX, y: r.minY)); q.addLine(to: CGPoint(x: r.maxX, y: r.minY + L))
+                q.move(to: CGPoint(x: r.maxX, y: r.maxY - L)); q.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); q.addLine(to: CGPoint(x: r.maxX - L, y: r.maxY))
+                q.move(to: CGPoint(x: r.minX + L, y: r.maxY)); q.addLine(to: CGPoint(x: r.minX, y: r.maxY)); q.addLine(to: CGPoint(x: r.minX, y: r.maxY - L))
+                p = q
+            } else {
+                p = RoundedRectangle(cornerRadius: styleIdx == 2 ? 6 : 0, style: .continuous).path(in: r)
+            }
+            if boxOutline { ctx.stroke(p, with: .color(Color.black.opacity(0.55)), lineWidth: lw + 2) }
+            ctx.stroke(p, with: .color(c.opacity(alpha)), lineWidth: lw)
+        }
+        .frame(width: 62, height: 52)
+    }
+}
+
+struct QZSampleHp: View {
+    let styleIdx: Int
+    @AppStorage("qcHpColor") private var hpColorIdx = 0
+    @AppStorage("qcHpThick") private var hpThick = 3.0
+    @AppStorage("qcHpAlpha") private var hpAlpha = 1.0
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let t = CGFloat(max(2.0, min(8.0, hpThick)))
+            let c: Color
+            switch hpColorIdx {
+            case 0: c = Color(red: 1.0, green: 0.28, blue: 0.28)
+            case 1: c = Color(red: 0.35, green: 1.0, blue: 0.45)
+            case 2: c = Color(red: 1.0, green: 0.85, blue: 0.25)
+            case 3: c = Color(red: 0.45, green: 0.75, blue: 1.0)
+            default: c = .white
+            }
+            let hpc = c.opacity(max(0.2, min(1.0, hpAlpha)))
+            let f = 0.72
+            let pct = Int((f * 100).rounded())
+            if styleIdx == 0 {
+                let tx = Text("\(pct)%").font(.system(size: 12, weight: .heavy)).foregroundColor(.white)
+                ctx.draw(tx, at: CGPoint(x: sz.width / 2, y: sz.height / 2), anchor: .center)
+            } else if styleIdx == 1 {
+                let d = max(22.0, t * 7.0)
+                let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
+                var bg = Path(); bg.addArc(center: center, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(270), clockwise: false)
+                ctx.stroke(bg, with: .color(Color.black.opacity(0.5)), lineWidth: t + 2)
+                ctx.stroke(bg, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
+                var prog = Path(); prog.addArc(center: center, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * f), clockwise: false)
+                ctx.stroke(prog, with: .color(hpc), style: StrokeStyle(lineWidth: t, lineCap: .round))
+                let tx = Text("\(pct)").font(.system(size: max(9.0, d * 0.34), weight: .heavy)).foregroundColor(.white)
+                ctx.draw(tx, at: center, anchor: .center)
+            } else {
+                let segs = 8
+                let gap: CGFloat = 1.5
+                let wbar = sz.width - 12
+                let x0: CGFloat = 6
+                let segW = (wbar - CGFloat(segs - 1) * gap) / CGFloat(segs)
+                let y0 = (sz.height - (t + 2)) / 2
+                let bgR = CGRect(x: x0 - 1.5, y: y0 - 1.5, width: wbar + 3, height: t + 2 + 3)
+                ctx.fill(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.black.opacity(0.5)))
+                ctx.stroke(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.white.opacity(0.35)), lineWidth: 0.5)
+                for i in 0..<segs {
+                    let on = (Double(i) + 0.5) / Double(segs) <= f
+                    let rr = CGRect(x: x0 + CGFloat(i) * (segW + gap), y: y0, width: segW, height: t + 2)
+                    ctx.fill(Path(roundedRect: rr, cornerRadius: 1.5), with: .color(on ? hpc : Color.white.opacity(0.15)))
+                }
+            }
+        }
+        .frame(width: 86, height: 52)
+    }
+}
+
 struct QZDrawSettings: View {
     @AppStorage("qcBoxStyle") private var boxStyle = 0
     @AppStorage("qcTheme") private var theme = 0
     @AppStorage("qcBoxMat") private var boxMat = 0
+    @AppStorage("qcOutline") private var boxOutline = true
     @AppStorage("qcLineW") private var lineW = 1.6
     @AppStorage("qcOpacity") private var opacity = 1.0
     @AppStorage("qcTextSize") private var textSize = 9.0
     @AppStorage("qcFps") private var fps = 30.0
+    @AppStorage("qcHpStyle") private var hpStyle = 0
+    @AppStorage("qcHpColor") private var hpColorIdx = 0
+    @AppStorage("qcHpThick") private var hpThick = 3.0
+    @AppStorage("qcHpAlpha") private var hpAlpha = 1.0
 
     private var fpsSel: Binding<Int> {
         Binding(get: { Int(fps) }, set: { fps = Double($0) })
@@ -333,7 +428,21 @@ struct QZDrawSettings: View {
     var body: some View {
         VStack(spacing: 12) {
             VKCard(title: "框样式") {
-                VKChips(items: [("方框", 0), ("四角", 1), ("圆角", 2)], sel: $boxStyle)
+                VStack(spacing: 8) {
+                    VKChips(items: [("方框", 0), ("四角", 1), ("圆角", 2)], sel: $boxStyle)
+                    HStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { i in
+                            VStack(spacing: 3) {
+                                QZSampleBox(styleIdx: i)
+                                Text(["方框", "四角", "圆角"][i]).font(.system(size: 10)).foregroundColor(VK.dim)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(boxStyle == i ? Color.white.opacity(0.12) : Color.clear))
+                        }
+                    }
+                }
             }
             VKCard(title: "主题色") {
                 VKChips(items: [("荧光绿", 0), ("冰蓝", 1), ("电紫", 2), ("琥珀", 3)], sel: $theme)
@@ -341,6 +450,7 @@ struct QZDrawSettings: View {
             VKCard(title: "框材质") {
                 VKChips(items: [("实线", 0), ("霓虹", 1), ("玻璃", 2), ("双线", 3)], sel: $boxMat)
             }
+            VKToggleRowCard(title: "描边（黑边衬底，更清楚）", isOn: $boxOutline)
             VKCard(title: "细调") {
                 VStack(spacing: 12) {
                     HStack {
@@ -363,8 +473,58 @@ struct QZDrawSettings: View {
                     Slider(value: $textSize, in: 7...14, step: 1).accentColor(VK.accent)
                 }
             }
+            VKCard(title: "血量样式") {
+                VStack(spacing: 8) {
+                    VKChips(items: [("百分比", 0), ("圆环", 1), ("分段", 2)], sel: $hpStyle)
+                    HStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { i in
+                            VStack(spacing: 3) {
+                                QZSampleHp(styleIdx: i)
+                                Text(["百分比", "圆环", "分段"][i]).font(.system(size: 10)).foregroundColor(VK.dim)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(hpStyle == i ? Color.white.opacity(0.12) : Color.clear))
+                        }
+                    }
+                }
+            }
+            VKCard(title: "血量颜色") {
+                VKChips(items: [("红", 0), ("绿", 1), ("黄", 2), ("蓝", 3), ("白", 4)], sel: $hpColorIdx)
+            }
+            VKCard(title: "血量自定义") {
+                VStack(spacing: 12) {
+                    HStack {
+                        Text("粗细").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
+                        Spacer()
+                        Text(String(format: "%.1f", hpThick)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
+                    }
+                    Slider(value: $hpThick, in: 2...8, step: 0.5).accentColor(VK.accent)
+                    HStack {
+                        Text("透明度").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
+                        Spacer()
+                        Text(String(format: "%.0f%%", hpAlpha * 100)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
+                    }
+                    Slider(value: $hpAlpha, in: 0.2...1, step: 0.05).accentColor(VK.accent)
+                }
+            }
             VKCard(title: "扫描帧率") {
                 VKChips(items: [("30 帧", 30), ("60 帧", 60), ("120 帧", 120)], sel: fpsSel)
+            }
+        }
+    }
+}
+
+struct VKToggleRowCard: View {
+    let title: String
+    @Binding var isOn: Bool
+    var body: some View {
+        VKCard {
+            HStack {
+                Text(title).font(.system(size: 14, weight: .medium)).foregroundColor(.white.opacity(0.9))
+                Spacer()
+                Toggle("", isOn: $isOn).labelsHidden().tint(VK.accent)
             }
         }
     }
@@ -376,8 +536,13 @@ struct QZPreview: View {
     @AppStorage("qcShowSelf") private var showSelf = true
     @AppStorage("qcBoxStyle") private var boxStyle = 0
     @AppStorage("qcTheme") private var theme = 0
+    @AppStorage("qcOutline") private var boxOutline = true
     @AppStorage("qcLineW") private var lineW = 1.6
     @AppStorage("qcOpacity") private var opacity = 1.0
+    @AppStorage("qcHpStyle") private var hpStyle = 0
+    @AppStorage("qcHpColor") private var hpColorIdx = 0
+    @AppStorage("qcHpThick") private var hpThick = 3.0
+    @AppStorage("qcHpAlpha") private var hpAlpha = 1.0
 
     private var shown: [QZBox] {
         eng.hits.filter { b in
@@ -398,6 +563,16 @@ struct QZPreview: View {
         }
     }
 
+    private var hpColor: Color {
+        switch hpColorIdx {
+        case 0: return Color(red: 1.0, green: 0.28, blue: 0.28)
+        case 1: return Color(red: 0.35, green: 1.0, blue: 0.45)
+        case 2: return Color(red: 1.0, green: 0.85, blue: 0.25)
+        case 3: return Color(red: 0.45, green: 0.75, blue: 1.0)
+        default: return .white
+        }
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             if shown.isEmpty {
@@ -406,21 +581,82 @@ struct QZPreview: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             GeometryReader { geo in
-                let w = max(1.0, eng.screenW)
-                let h = max(1.0, eng.screenH)
-                let s = geo.size.width / CGFloat(w)
+                let s = geo.size.width / CGFloat(max(1.0, eng.screenW))
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.55))
-                    ForEach(shown) { b in
-                        let rw = max(2.0, CGFloat(b.rect.width) * s)
-                        let rh = max(2.0, CGFloat(b.rect.height) * s)
-                        let cx = CGFloat(b.rect.midX) * s
-                        let cy = CGFloat(b.rect.midY) * s
-                        RoundedRectangle(cornerRadius: boxStyle == 2 ? 6 : 0, style: .continuous)
-                            .stroke(color(b).opacity(max(0.25, min(1.0, opacity))),
-                                    lineWidth: CGFloat(max(1.0, min(3.0, lineW))))
-                            .frame(width: rw, height: rh)
-                            .position(x: cx, y: cy)
+                    Canvas { ctx, _ in
+                        let lw = CGFloat(max(1.0, min(3.0, lineW)))
+                        let alpha = max(0.25, min(1.0, opacity))
+                        let t = CGFloat(max(2.0, min(8.0, hpThick)))
+                        let hpc = hpColor.opacity(max(0.2, min(1.0, hpAlpha)))
+                        for b in shown {
+                            let x = CGFloat(b.rect.minX) * s
+                            let y = CGFloat(b.rect.minY) * s
+                            let bw = max(2.0, CGFloat(b.rect.width) * s)
+                            let bh = max(2.0, CGFloat(b.rect.height) * s)
+                            let r = CGRect(x: x, y: y, width: bw, height: bh)
+                            let c = color(b).opacity(alpha)
+
+                            // ---- 框 ----
+                            let boxPath: Path
+                            if boxStyle == 1 {
+                                var p = Path()
+                                let L = max(4.0, min(bw, bh) * 0.28)
+                                p.move(to: CGPoint(x: r.minX, y: r.minY + L)); p.addLine(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + L, y: r.minY))
+                                p.move(to: CGPoint(x: r.maxX - L, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + L))
+                                p.move(to: CGPoint(x: r.maxX, y: r.maxY - L)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX - L, y: r.maxY))
+                                p.move(to: CGPoint(x: r.minX + L, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY - L))
+                                boxPath = p
+                            } else {
+                                let rr = RoundedRectangle(cornerRadius: boxStyle == 2 ? 6 : 0, style: .continuous)
+                                boxPath = rr.path(in: r)
+                            }
+                            if boxOutline {
+                                ctx.stroke(boxPath, with: .color(Color.black.opacity(0.55)), lineWidth: lw + 2.0)
+                            }
+                            ctx.stroke(boxPath, with: .color(c), lineWidth: lw)
+
+                            // ---- 血条 ----
+                            let f = max(0.0, min(1.0, b.hpMax > 0 ? b.hp / b.hpMax : 0.0))
+                            let pct = Int((f * 100).rounded())
+                            if hpStyle == 0 {
+                                // 只有百分比
+                                let tx = Text("\(pct)%").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
+                                ctx.draw(tx, at: CGPoint(x: r.midX, y: r.minY - 9), anchor: .center)
+                            } else if hpStyle == 1 {
+                                // 圆环（中间是血量数字）
+                                let d = max(20.0, t * 7.0)
+                                let center = CGPoint(x: r.minX - d / 2 - 4, y: r.midY)
+                                var bg = Path(); bg.addArc(center: center, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(270), clockwise: false)
+                                ctx.stroke(bg, with: .color(Color.black.opacity(0.5)), lineWidth: t + 2)
+                                ctx.stroke(bg, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
+                                var prog = Path()
+                                prog.addArc(center: center, radius: d / 2, startAngle: .degrees(-90),
+                                            endAngle: .degrees(-90 + 360 * f), clockwise: false)
+                                if f > 0.001 {
+                                    ctx.stroke(prog, with: .color(hpc), style: StrokeStyle(lineWidth: t, lineCap: .round))
+                                }
+                                let tx = Text("\(pct)").font(.system(size: max(9.0, d * 0.34), weight: .heavy)).foregroundColor(.white)
+                                ctx.draw(tx, at: center, anchor: .center)
+                            } else {
+                                // 分段式
+                                let segs = 8
+                                let gap: CGFloat = 1.5
+                                let wbar = max(bw, 36.0)
+                                let x0 = r.midX - wbar / 2
+                                let segW = (wbar - CGFloat(segs - 1) * gap) / CGFloat(segs)
+                                let y0 = r.minY - 8 - (t + 2)
+                                let bgR = CGRect(x: x0 - 1.5, y: y0 - 1.5, width: wbar + 3, height: t + 2 + 3)
+                                ctx.fill(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.black.opacity(0.5)))
+                                ctx.stroke(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.white.opacity(0.35)), lineWidth: 0.5)
+                                for i in 0..<segs {
+                                    let on = (Double(i) + 0.5) / Double(segs) <= f
+                                    let rr = CGRect(x: x0 + CGFloat(i) * (segW + gap), y: y0, width: segW, height: t + 2)
+                                    ctx.fill(Path(roundedRect: rr, cornerRadius: 1.5),
+                                             with: .color(on ? hpc : Color.white.opacity(0.15)))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -429,6 +665,7 @@ struct QZPreview: View {
         }
     }
 }
+
 
 struct QZAboutSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -898,6 +1135,8 @@ final class QZCheatEngine: ObservableObject {
     // MARK: 悬浮窗推送
 
     private func pushOverlay(_ boxes: [QZBox]) {
+        // 悬浮窗暂时停用：只留 App 内预览（先看扫描/预览会不会崩）
+        return
         let ud = UserDefaults.standard
         let on = ud.object(forKey: "qcOverlay") == nil ? true : ud.bool(forKey: "qcOverlay")
         if !on { return }
