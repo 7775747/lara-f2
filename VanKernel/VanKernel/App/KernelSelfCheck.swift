@@ -1,0 +1,173 @@
+//
+//  KernelSelfCheck.swift
+//  Van-内核 v1.0.0 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//
+
+import Foundation
+import Combine
+
+struct VKCheckItem: Identifiable {
+    let id: String
+    let title: String
+    let ok: Bool
+    let detail: String
+}
+
+final class VKKernelModel: ObservableObject {
+    @Published var injecting = false
+    @Published var ready = false
+    @Published var checks: [VKCheckItem] = []
+    @Published var tip = "点「开启内核」开始（Terminus ANE → kread/kwrite）"
+    @Published var deviceLine = ""
+    @Published var tableLine = ""
+    @Published var tableOK = false
+    @Published var skipIds: [String] = []
+    @Published var history: [String] = []
+
+    private let kAttempt = "vk.attempt.current"
+    private let kSkip = "vk.skip.ids"
+    private let kHistory = "vk.fail.history"
+
+    init() {
+        recover()
+    }
+
+    static func stamp() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm:ss"
+        return f.string(from: Date())
+    }
+
+    // 启动：上次「要试 X」没清掉 = 上次崩在 X → 自动跳过 X
+    func recover() {
+        let d = UserDefaults.standard
+        var sk = d.stringArray(forKey: kSkip) ?? []
+        var hist = d.stringArray(forKey: kHistory) ?? []
+        if let att = d.string(forKey: kAttempt), !att.isEmpty {
+            if !sk.contains(att) { sk.append(att) }
+            hist.append("\(Self.stamp()) 上次崩在 \(att) → 已自动跳过")
+            d.removeObject(forKey: kAttempt)
+        }
+        if hist.count > 40 { hist = Array(hist.suffix(40)) }
+        d.set(sk, forKey: kSkip)
+        d.set(hist, forKey: kHistory)
+        d.synchronize()
+        skipIds = sk
+        history = hist
+    }
+
+    func clearSkips() {
+        let d = UserDefaults.standard
+        d.set([String](), forKey: kSkip)
+        d.removeObject(forKey: kAttempt)
+        d.synchronize()
+        skipIds = []
+    }
+
+    private func beginAttempt(_ id: String) {
+        let d = UserDefaults.standard
+        d.set(id, forKey: kAttempt)
+        d.synchronize()
+    }
+
+    private func endAttempt() {
+        let d = UserDefaults.standard
+        d.removeObject(forKey: kAttempt)
+        d.synchronize()
+    }
+
+    /// 启动时：机型表匹配（未命中 fail-closed）
+    func bootstrap() {
+        deviceLine = "\(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build)"
+        if let e = VKDeviceCatalog.shared.matchCurrent() {
+            tableOK = true
+            tableLine = "机型表命中：\(e.file)（内置 \(VKDeviceCatalog.shared.files.count) 份）"
+        } else {
+            tableOK = false
+            tableLine = VKDeviceCatalog.shared.matchError ?? "机型表未命中 → 不支持"
+        }
+    }
+
+    /// 「开启内核」：机型表未命中不执行；自检未过就停
+    func startKernel() {
+        guard !injecting else { return }
+        guard VKDeviceCatalog.shared.matchCurrent() != nil else {
+            tip = "不支持此机型/系统，不会执行：\(VKDeviceCatalog.shared.matchError ?? "")"
+            return
+        }
+        if ready || vk_kernel_ready() != 0 {
+            runChecks()
+            return
+        }
+        if skipIds.contains("kernel.inject") {
+            tip = "上次崩在 kernel.inject，已自动跳过；点「清除跳过记录」后可重试"
+            return
+        }
+        beginAttempt("kernel.inject")
+        injecting = true
+        tip = "正在开启内核…（Terminus ANE → kread/kwrite）"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pr = vk_profile_prepare()
+            let rc: Int32 = (pr == 0) ? vk_kernel_start() : Int32(pr)
+            let st = String(cString: vk_status_text())
+            DispatchQueue.main.async {
+                self.injecting = false
+                self.endAttempt()
+                if pr != 0 {
+                    self.tip = "offsets profile 不可用（vk_profile_prepare=\(pr)）"
+                    return
+                }
+                if rc != 0 {
+                    self.tip = "内核开启失败：rc=\(rc) \(st)"
+                    return
+                }
+                self.runChecks()
+            }
+        }
+    }
+
+    /// 4 项自检：kread 魔数 / kwrite 写回 / KASLR / socket 载体
+    func runChecks() {
+        var list: [VKCheckItem] = []
+        let kbase = vk_kernel_base()
+
+        // 1) kread 魔数
+        let magic = vk_kread64(kbase)
+        let magicOK = (magic == 0x0100000cfeedfacf)
+        list.append(VKCheckItem(id: "kread", title: "kread 魔数", ok: magicOK,
+            detail: String(format: "0x%llx → 0x%llx（期望 0x100000cfeedfacf）", kbase, magic)))
+
+        // 2) kwrite 写回（scratch 单元 写→读→还原）
+        let cell = vk_scratch_cell()
+        var kwOK = false
+        var kwDetail = "取不到 scratch 单元"
+        if cell != 0 {
+            let orig = vk_kread64(cell)
+            let pat: UInt64 = 0x4141414141414141
+            _ = vk_kwrite64(cell, pat)
+            let got = vk_kread64(cell)
+            _ = vk_kwrite64(cell, orig)
+            let back = vk_kread64(cell)
+            kwOK = (got == pat) && (back == orig)
+            kwDetail = String(format: "0x%llx 写→读 0x%llx，还原 0x%llx", cell, got, back)
+        }
+        list.append(VKCheckItem(id: "kwrite", title: "kwrite 写回", ok: kwOK, detail: kwDetail))
+
+        // 3) KASLR
+        let slide = vk_kernel_slide()
+        let sb = vk_static_kernel_base()
+        let fileset = sb &- 0x8000
+        let kaslrOK = sb != 0 && slide != 0 && (slide & 0x3fff) == 0 && kbase == (fileset &+ slide)
+        list.append(VKCheckItem(id: "kaslr", title: "KASLR", ok: kaslrOK,
+            detail: String(format: "slide=0x%llx static=0x%llx", slide, sb)))
+
+        // 4) socket 载体
+        let sock = vk_carrier_active() != 0
+        list.append(VKCheckItem(id: "socket", title: "socket 载体", ok: sock,
+            detail: sock ? "socket carrier 活跃（MTE-safe）" : "socket 载体未启用（ANE 直读）"))
+
+        checks = list
+        ready = list.allSatisfy { $0.ok }
+        tip = ready ? "内核已就绪 · 4/4 全绿" : "内核自检未全绿：看 ❌ 项"
+    }
+}
