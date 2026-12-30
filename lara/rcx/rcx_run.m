@@ -5,6 +5,7 @@
 #import "bulk_session_lease.h"
 #import "duo_milestone.h"
 #import "duo_worker_io.h"
+#import "krw.h"
 
 static int qz_duo_run(void) {
     RCDuoWorkerIOPrepareLocalToken();
@@ -73,4 +74,41 @@ int qz_term_overlay_run(void) {
     printf("[rcx] rc_run 返回 %d\n", st);
     fflush(stdout);
     return st;
+}
+
+extern int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);
+
+int qz_sb_probe(void) {
+    NSString *e = nil;
+    if (!RCDemoResolveTarget(&e)) {
+        printf("[probe] 布局失败: %s\n", e ? e.UTF8String : "?");
+        fflush(stdout);
+        return -9;
+    }
+    const RCDemoLayout *L = RCDemoCurrentLayout();
+    if (!L) return -9;
+    pid_t sb = RCDemoPIDForName("SpringBoard");
+    printf("[probe] SpringBoard pid=%d\n", sb);
+    fflush(stdout);
+    uint64_t proc = 0;
+    if (sb <= 0 || !RCDemoResolveProcByPID(sb, &proc, &e)) {
+        printf("[probe] 解析 proc 失败: %s\n", e ? e.UTF8String : "?");
+        fflush(stdout);
+        return -10;
+    }
+    uint64_t ro = 0;
+    tx_kreadbuf(proc + L->proc_ro, &ro, 8);
+    printf("[probe] proc=0x%llx proc_ro=0x%llx\n", (unsigned long long)proc, (unsigned long long)ro);
+    uint32_t selfcs = 0;
+    int cr = csops(getpid(), 0, &selfcs, 4);
+    printf("[probe] self csops=%d cs=0x%08x\n", cr, selfcs);
+    uint32_t w[64];
+    memset(w, 0, sizeof(w));
+    tx_kreadbuf(ro, w, sizeof(w));
+    for (int i = 0; i < 64; ++i) {
+        printf("[probe] ro+0x%02x = 0x%08x%s\n", i * 4, w[i],
+               (w[i] & 0x04000000u) ? "  <== CS_PLATFORM_BINARY" : "");
+    }
+    fflush(stdout);
+    return 0;
 }
