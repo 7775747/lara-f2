@@ -25,4 +25,14 @@ FOUNDATION_EXPORT BOOL tx_duo_getpid(
     tx_log_block_t _Nullable logger,
     NSError **error);
 
+// 非主线程（线程表第二个线程）变体：让 session 不挂主线程（Cyanide targetNonMain 选法）。
+FOUNDATION_EXPORT BOOL tx_duo_remote_call_nonmain(
+    void (^ _Nullable progress)(NSInteger stage),
+    tx_log_block_t _Nullable logger,
+    NSError **error);
+FOUNDATION_EXPORT BOOL tx_duo_getpid_nonmain(
+    pid_t *remotePID,
+    tx_log_block_t _Nullable logger,
+    NSError **error);
+
 NS_ASSUME_NONNULL_END
