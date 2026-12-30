@@ -8,37 +8,96 @@
 #import "krw.h"
 #import "libkrw.h"
 
-static int qz_duo_run(void) {
+// Duo 流程的 worker IO 打开/关闭（qz_duo_run / qz_duo_selfcheck 共用）
+static BOOL qz_duo_worker_open(RCDuoWorkerIO *io) {
     RCDuoWorkerIOPrepareLocalToken();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         RCDuoWorkerIOServer();
     });
-    RCDuoWorkerIO io;
-    memset(&io, 0, sizeof(io));
-    io.fd = -1;
+    memset(io, 0, sizeof(*io));
+    io->fd = -1;
     NSError *error = nil;
-    BOOL connected = RCDuoWorkerIOConnect(&io, NULL, &error);
-    BOOL attached = connected && tx_duo_attach_worker_io(&io, &error);
-    BOOL passed = NO;
-    if (attached) {
-        passed = tx_duo_remote_call(^(NSInteger stage) {
-            printf("[rcx] stage=%ld\n", (long)stage);
-            fflush(stdout);
-        }, ^(NSString *line) {
-            printf("[rcx] %s\n", line.UTF8String);
-            fflush(stdout);
-        }, &error);
+    if (!RCDuoWorkerIOConnect(io, NULL, &error)) {
+        printf("[rcx] duo worker connect 失败: %s\n",
+               error ? error.localizedDescription.UTF8String : "?");
+        fflush(stdout);
+        return NO;
     }
-    if (attached) tx_duo_detach_worker_io();
-    if (io.fd >= 0 && !tx_duo_worker_io_quarantined()) {
-        RCDuoWorkerIOQuiesce(&io, NULL);
-        RCDuoWorkerIOClose(&io);
+    if (!tx_duo_attach_worker_io(io, &error)) {
+        printf("[rcx] duo worker attach 失败: %s\n",
+               error ? error.localizedDescription.UTF8String : "?");
+        fflush(stdout);
+        if (io->fd >= 0) {
+            RCDuoWorkerIOQuiesce(io, NULL);
+            RCDuoWorkerIOClose(io);
+            io->fd = -1;
+        }
+        return NO;
     }
+    return YES;
+}
+
+static void qz_duo_worker_close(RCDuoWorkerIO *io) {
+    tx_duo_detach_worker_io();
+    if (io->fd >= 0 && !tx_duo_worker_io_quarantined()) {
+        RCDuoWorkerIOQuiesce(io, NULL);
+        RCDuoWorkerIOClose(io);
+    }
+    io->fd = -1;
+}
+
+static int qz_duo_run(void) {
+    RCDuoWorkerIO io;
+    if (!qz_duo_worker_open(&io)) return -13;
+    NSError *error = nil;
+    BOOL passed = tx_duo_remote_call(^(NSInteger stage) {
+        printf("[rcx] stage=%ld\n", (long)stage);
+        fflush(stdout);
+    }, ^(NSString *line) {
+        printf("[rcx] %s\n", line.UTF8String);
+        fflush(stdout);
+    }, &error);
+    qz_duo_worker_close(&io);
     if (!passed) {
         printf("[rcx] duo 失败: %s\n", error ? error.localizedDescription.UTF8String : "?");
         fflush(stdout);
     }
     return passed ? 0 : -12;
+}
+
+// 自检：目标布局解析（SpringBoard 进程 + Duo layout）。返回 SpringBoard pid，负数=失败
+int qz_target_layout_check(void) {
+    NSString *e = nil;
+    if (!RCDemoResolveTarget(&e)) {
+        printf("[selfcheck] 目标解析失败: %s\n", e ? e.UTF8String : "?");
+        fflush(stdout);
+        return -9;
+    }
+    const RCDemoLayout *L = RCDemoCurrentLayout();
+    if (!L) return -9;
+    pid_t sb = RCDemoPIDForName("SpringBoard");
+    printf("[selfcheck] 目标解析 OK target=%lu va_bits=%u SpringBoard=%d\n",
+           (unsigned long)L->target, L->kernel_va_bits, (int)sb);
+    fflush(stdout);
+    return sb > 0 ? (int)sb : -8;
+}
+
+// 自检：Duo 远程调用（tx_duo_getpid，6.9.42–44 已验证路径）。返回 getpid 结果(>0)，负数=失败
+int qz_duo_selfcheck(void) {
+    RCDuoWorkerIO io;
+    if (!qz_duo_worker_open(&io)) return -21;
+    NSError *error = nil;
+    pid_t pid = 0;
+    BOOL ok = tx_duo_getpid(&pid, ^(NSString *line) {
+        printf("[rcx] %s\n", line.UTF8String);
+        fflush(stdout);
+    }, &error);
+    qz_duo_worker_close(&io);
+    printf("[selfcheck] duo getpid ok=%d pid=%d err=%s\n", ok ? 1 : 0, (int)pid,
+           error ? error.localizedDescription.UTF8String : "-");
+    fflush(stdout);
+    if (!ok || pid <= 0) return -22;
+    return (int)pid;
 }
 
 int qz_term_overlay_run(void) {
