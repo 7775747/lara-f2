@@ -19,27 +19,50 @@ final class QZPipRadar: NSObject, AVPictureInPictureControllerDelegate,
         let l = AVSampleBufferDisplayLayer()
         l.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
         l.videoGravity = .resizeAspect
+        var tb: CMTimebase?
+        CMTimebaseCreateWithMasterClock(allocator: kCFAllocatorDefault,
+                                        masterClock: CMClockGetHostTimeClock(),
+                                        timebaseOut: &tb)
+        if let tb = tb {
+            l.controlTimebase = tb
+            CMTimebaseSetTime(tb, time: CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 600))
+            CMTimebaseSetRate(tb, rate: 1.0)
+        }
         view.layer.addSublayer(l)
         layer = l
         host = view
+        NSLog("[pip] layer added view=%@ size=%@", "\(view.bounds.size)", "\(l.frame.size)")
         do {
             let s = AVAudioSession.sharedInstance()
             try s.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
             try s.setActive(true)
-        } catch { return "音频会话失败：\(error.localizedDescription)" }
+        } catch {
+            NSLog("[pip] audio session error: %@", error.localizedDescription)
+            return "音频会话失败：\(error.localizedDescription)"
+        }
         let source = AVPictureInPictureController.ContentSource(
             sampleBufferDisplayLayer: l, playbackDelegate: self)
         let c = AVPictureInPictureController(contentSource: source)
         c.delegate = self
         c.canStartPictureInPictureAutomaticallyFromInline = false
         pip = c
+        c.addObserver(self, forKeyPath: "isPictureInPicturePossible", options: [.new], context: nil)
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
             self?.tick()
         }
         tick()
+        NSLog("[pip] created possible=%d active=%d", c.isPictureInPicturePossible ? 1 : 0, c.isPictureInPictureActive ? 1 : 0)
         if c.isPictureInPicturePossible { c.startPictureInPicture(); return "小雷达已起（画中画）" }
-        return "小雷达已准备好，稍后自动进画中画"
+        return "小雷达已准备好（等系统放行）"
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        guard keyPath == "isPictureInPicturePossible", let c = pip else { return }
+        NSLog("[pip] possible changed -> %d active=%d", c.isPictureInPicturePossible ? 1 : 0, c.isPictureInPictureActive ? 1 : 0)
+        if c.isPictureInPicturePossible && !c.isPictureInPictureActive {
+            c.startPictureInPicture()
+        }
+    }
     }
 
     func stop() {
@@ -88,9 +111,9 @@ final class QZPipRadar: NSObject, AVPictureInPictureControllerDelegate,
     }
 
     // MARK: PiP delegates
-    func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {}
-    func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {}
-    func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) {}
+    func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) { NSLog("[pip] did stop") }
+    func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) { NSLog("[pip] failed to start: %@", error.localizedDescription) }
+    func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) { NSLog("[pip] did start") }
     func pictureInPictureController(_ c: AVPictureInPictureController,
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler h: @escaping (Bool) -> Void) { h(false) }
     func pictureInPictureController(_ c: AVPictureInPictureController, setPlaying playing: Bool) {}
