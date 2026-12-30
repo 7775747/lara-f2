@@ -36,6 +36,13 @@ uint64_t vk_kread64(uint64_t addr);
 int vk_kwrite64(uint64_t addr, uint64_t val);
 int vk_kread64_checked(uint64_t addr, uint64_t *out);
 
+/// gzip 解压（offsets_db 的 *.json.gz）；返回 0 成功，outLen 为解压长度
+int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *outLen);
+
+/// 按名字设置/读取内核偏移全局量（"off_thread_t_tro" 等）；1=命中
+int vk_offset_set(const char *name, uint64_t value, uint32_t *outOld);
+uint32_t vk_offset_get(const char *name);
+
 #ifdef __cplusplus
 }
 #endif
