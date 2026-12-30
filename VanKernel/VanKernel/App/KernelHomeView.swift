@@ -63,6 +63,12 @@ struct KernelHomeView: View {
                     .font(.system(size: 11))
                     .foregroundColor(model.rcOK ? .green.opacity(0.85) : .red.opacity(0.9))
             }
+            if !model.cacheLine.isEmpty {
+                HStack(alignment: .top, spacing: 6) {
+                    Text("🗂").font(.system(size: 11))
+                    Text(model.cacheLine).font(.system(size: 10)).foregroundColor(.gray)
+                }
+            }
             if !model.autoLine.isEmpty {
                 HStack(alignment: .top, spacing: 6) {
                     Text(model.autoLine.hasPrefix("自动偏移 ✅") ? "🧮" : "⚠️").font(.system(size: 11))
