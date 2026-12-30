@@ -917,6 +917,7 @@ struct QZDiagPage: View {
     @ObservedObject var eng: QZCheatEngine
     @Binding var page: QZPage
     @State private var tip = ""
+    @State private var sbxMsg = ""
     @AppStorage("keepAlive") private var keepAlive = true
 
     private var ver: String {
@@ -943,10 +944,6 @@ struct QZDiagPage: View {
             }
             VKCard(title: "工具") {
                 VStack(spacing: 10) {
-                    diagButton("一键偏移（和平精英更新后点这个）") {
-                        let r = eng.rescanOffsets()
-                        tip = r == 0 ? "偏移已更新 ✓" : "偏移更新失败（\(r)）"
-                    }
                     diagButton("复制日志") {
                         UIPasteboard.general.string = globallogger.allLogText()
                         tip = "日志已复制到剪贴板"
@@ -960,6 +957,24 @@ struct QZDiagPage: View {
             if !tip.isEmpty {
                 Text(tip).font(.system(size: 12)).foregroundColor(VK.accent)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VKCard(title: "沙箱逃逸（hotd0g）") {
+                VStack(spacing: 10) {
+                    Text(sbxMsg.isEmpty ? "能读/写 /private/var/mobile/Containers、Media、Library 下的文件" : sbxMsg)
+                        .font(.system(size: 12)).foregroundColor(VK.dim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    diagButton("打通沙箱（hotd0g）") {
+                        let dd = hd_connect()
+                        let ok = (dd?["ok"] as? Bool) ?? false
+                        if ok {
+                            let lst = hd_list("/private/var/mobile/Containers/Data/Application")
+                            let n = (lst?["entries"] as? [Any])?.count ?? 0
+                            sbxMsg = "沙箱已打通 \(n) 个 App 目录可读"
+                        } else {
+                            sbxMsg = "沙箱没通：" + String(String(describing: dd).prefix(140))
+                        }
+                    }
+                }
             }
             VKCard(title: "后台保活") {
                 VKToggleRow(title: "常驻后台（静音音频保活）", isOn: $keepAlive)
