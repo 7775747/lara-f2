@@ -40,7 +40,7 @@ struct QingzhouApp: App {
 
     var body: some Scene {
         WindowGroup {
-            VKInjectRoot()
+            QZRootView()
                 .environmentObject(mgr)
                 .preferredColorScheme(.dark)
                 .onAppear {
