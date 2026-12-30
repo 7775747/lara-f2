@@ -1158,6 +1158,9 @@ final class laramgr: ObservableObject {
                     self.rcLastError = nil
                     self.rcrunning = false
                     self.rcready = true
+                    if process == "SpringBoard", let proc {
+                        qz_rc_set_session(proc, Int32(proc.pid))
+                    }
                 } else {
                     self.logmsg("remote call init failed on \(process)")
                     let error = RemoteCall.lastInitError()
