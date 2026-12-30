@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.0.2 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.0.3 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -25,6 +25,7 @@ final class VKKernelModel: ObservableObject {
     @Published var offsetsOK = false
     @Published var rcLine = ""
     @Published var rcOK = false
+    @Published var autoLine = ""
     @Published var remoteLine = ""
     @Published var refreshing = false
     @Published var skipIds: [String] = []
@@ -160,6 +161,11 @@ final class VKKernelModel: ObservableObject {
             } else {
                 applyNote = "偏移表取不到（fail-closed）"
             }
+            // 自动偏移：Terminus kpf（OffsetFinder2 移植）从本机 kernelcache 现算并写入 gProfileExtra
+            let kpfRC = vk_autooffset_run()
+            let kpfNote = String(cString: vk_autooffset_summary())
+            DispatchQueue.main.async { self.autoLine = kpfNote }
+            _ = kpfRC
             // L1ght RemoteCall 表（含 va_layout）也写进偏移全局量
             var rcNote = ""
             if let e = VKRemoteCallProfiles.shared.match(machine: VKDeviceCatalog.machine,
