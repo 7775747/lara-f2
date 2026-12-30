@@ -47,6 +47,9 @@ workflows:
       - name: Bundle offline profiles
         script: |
           python3 tools/fetch_bundled_profiles.py build/Build/Products/Release-iphoneos
+      - name: Bundle device profiles (Terminus/Cyanide 全量机型表)
+        script: |
+          python3 tools/fetch_device_profiles.py build/Build/Products/Release-iphoneos
       - name: Package IPA
         script: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
