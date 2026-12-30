@@ -35,7 +35,7 @@ workflows:
       - name: Build box dylib
         script: |
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib -isysroot "$SDK" -framework UIKit -framework Foundation boxdylib/box.m -o lara/box.dylib
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib -isysroot "$SDK" -framework UIKit -framework Foundation -framework CoreGraphics boxdylib/box.m -o lara/box.dylib
           codesign -f -s - lara/box.dylib || true
           ls -l lara/box.dylib
       - name: Build app
