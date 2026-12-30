@@ -750,7 +750,7 @@ bool quickloader_run_js_string(NSString *jsCode) {
         // ==========================================
         // 轻舟悬浮绘制桥（qz_boxes / r_setframe / r_setdouble / r_bounds）
         // ==========================================
-        context[@"qz_boxes"] = ^() {
+        context[@"qz_boxes"] = ^NSArray *(void) {
             if (!quickloader_generation_is_active(runGeneration)) return @[];
             int n = gQzOvN;
             if (n < 0) n = 0;
@@ -789,7 +789,7 @@ bool quickloader_run_js_string(NSString *jsCode) {
             qz_rc_set_double(js_to_uint64(v0), [selName UTF8String], [v2 toDouble]);
         };
 
-        context[@"r_bounds"] = ^() {
+        context[@"r_bounds"] = ^NSArray *(void) {
             if (!quickloader_generation_is_active(runGeneration)) return @[];
             NSArray *args = [JSContext currentArguments];
             if (args.count < 1) return @[];
