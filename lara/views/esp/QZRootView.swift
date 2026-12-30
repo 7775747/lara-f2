@@ -1204,50 +1204,9 @@ final class QZCheatEngine: ObservableObject {
     /// 在 SpringBoard 里开透明悬浮窗画框（QuickLoader JS）。会话没开会先 rcinit。
     func startJSOverlay() {
         guard !jsStarted, !jsStarting else { return }
-        let nowT = CACurrentMediaTime()
-        if nowT - lastJSTry < 1.0 { return }
-        lastJSTry = nowT
-        let m = laramgr.shared
-        guard m.dsready else {
-            detail = "内核未就绪，先点「开启绘制」"
-            return
-        }
-        if m.rcready, let proc = m.sbProc {
-            jsStarting = true
-            let sb = UIScreen.main.bounds
-            let sw = Double(min(sb.width, sb.height))
-            let sh = Double(max(sb.width, sb.height))
-            let sc = Double(UIScreen.main.scale)
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                qz_rc_set_session(proc, Int32(proc.pid))
-                let ok = qz_overlay_start_with_size(sw, sh, sc)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.jsStarting = false
-                    self.jsStarted = ok
-                    if ok {
-                        self.detail = "悬浮窗绘制已开启（SpringBoard + QuickLoader）"
-                        print("[qzjs] overlay started sw=\(sw) sh=\(sh) sc=\(sc)")
-                    } else {
-                        self.detail = "QuickLoader 启动失败（看日志 [QZJS] / [JS] 行）"
-                        print("[qzjs] overlay start failed")
-                    }
-                }
-            }
-        } else if !m.rcrunning {
-            jsStarting = true
-            detail = "正在连 SpringBoard 会话（RemoteCall）…"
-            m.rcinit(process: "SpringBoard") { [weak self] ok in
-                guard let self else { return }
-                self.jsStarting = false
-                self.lastJSTry = 0
-                if ok {
-                    DispatchQueue.main.async { self.startJSOverlay() }
-                } else {
-                    self.detail = "SpringBoard 会话失败（看日志 remote call init）"
-                }
-            }
-        }
+        // 6.9.69 实测：rcinit(TaskRop SpringBoard 会话) 在 24A446 上立刻重启 → QuickLoader 路径停用
+        detail = "QuickLoader/rcinit 路径已停用（24A446 会重启）；改走探针页 Duo 路径"
+        print("[qzjs] startJSOverlay 已停用：rcinit 在 24A446 会重启，改走 Duo 路径")
     }
 
     func stopJSOverlay() {
@@ -1356,15 +1315,6 @@ final class QZCheatEngine: ObservableObject {
         carrier = laramgr.shared.mteSafeMode ? "socket 载体" : (laramgr.shared.mteDegradedMode ? "ANE 直读" : "—")
         lastNote = ""
         startTimer()
-        // 待命时先把 SpringBoard 会话（RemoteCall）连好，进对局直接开 QuickLoader 悬浮窗
-        DispatchQueue.main.async {
-            let m = laramgr.shared
-            if m.dsready, !m.rcready, !m.rcrunning {
-                m.rcinit(process: "SpringBoard") { ok in
-                    print("[qzjs] warm SpringBoard rcinit ok=\(ok)")
-                }
-            }
-        }
         if carrier == "ANE 直读" { tryCarrierRetry(times: 3) }
         queue.async { [weak self] in
             let ud2 = UserDefaults.standard
@@ -1486,7 +1436,8 @@ final class QZCheatEngine: ObservableObject {
         qz_set_ov_count(Int32(ovN))
         for i in 0..<ovN {
             let r = enemies[i].rect
-            qz_set_ov_rect(Int32(i), Float(r.origin.x), Float(r.origin.y), Float(r.size.width), Float(r.size.height))
+            let scF = Float(screenScale > 0 ? screenScale : 3.0)
+            qz_set_ov_rect(Int32(i), Float(r.origin.x) / scF, Float(r.origin.y) / scF, Float(r.size.width) / scF, Float(r.size.height) / scF)
         }
         writeVanBoxFile(Array(enemies.prefix(32)))
         var dirBuf = [qz_dir_t](repeating: qz_dir_t(), count: 32)
@@ -1661,14 +1612,9 @@ final class QZCheatEngine: ObservableObject {
                 } else {
                     self.detail = "悬浮窗创建失败（远端没回话）"
                 }
-            } else if !m.rcrunning {
-                self.detail = "正在连 SpringBoard（RemoteCall）…"
-                print("[ov] rcinit call ds=\(m.dsready) rc=\(m.rcready) run=\(m.rcrunning)")
-                m.rcinit(process: "SpringBoard") { ok in
-                    if ok { self.lastOverlayTry = 0 } else {
-                        DispatchQueue.main.async { self.detail = "RemoteCall 初始化失败（见日志）" }
-                    }
-                }
+            } else {
+                self.detail = "rcinit 会话路径已停用（24A446 会重启）；用探针页 Duo 路径"
+                print("[ov] rcinit 已停用，跳过")
             }
         }
     }
