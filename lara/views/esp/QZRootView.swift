@@ -952,6 +952,12 @@ struct QZDiagPage: View {
                             }
                         }
                     }
+                    diagButton("探针：SpringBoard 的 csflags") {
+                        DispatchQueue.global().async {
+                            let r = qz_sb_probe()
+                            DispatchQueue.main.async { tip = "探针跑完（\(r)），看日志 [probe] 行" }
+                        }
+                    }
                     diagButton("小雷达（画中画）") {
                         QZPipRadar.shared.feeds = {
                             let sw = max(1.0, eng.screenW), sh = max(1.0, eng.screenH)
