@@ -39,6 +39,9 @@ typedef struct {
 /// action size are byte distances from their named object or frame pointer.
 FOUNDATION_EXPORT extern int gQzOvN;
 FOUNDATION_EXPORT extern float gQzOvRects[128];
+FOUNDATION_EXPORT extern double gQzOvSW;
+FOUNDATION_EXPORT extern double gQzOvSH;
+FOUNDATION_EXPORT extern volatile int gQzOvStop;
 
 FOUNDATION_EXPORT int tx_remotecall_stack_layout(
     KRWRemoteCallStackLayout *layout);
