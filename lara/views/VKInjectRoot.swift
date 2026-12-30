@@ -55,6 +55,12 @@ struct VKInjectRoot: View {
                             DispatchQueue.main.async { tip = r == 0 ? "REQUIRE_LV 已清 ✓" : "清 REQUIRE_LV 失败（\(r)）" }
                         }
                     }
+                    bigButton("⑥ 页表探针（只读）", color: Color(red: 0.25, green: 0.45, blue: 0.65)) {
+                        DispatchQueue.global().async {
+                            krw_pmap_probe()
+                            DispatchQueue.main.async { tip = "页表探针跑完，看 [pmapP] 行" }
+                        }
+                    }
                     bigButton("④ 停止 / 安全退出", color: Color(red: 0.45, green: 0.25, blue: 0.35)) {
                         NSLog("[van] 点：停止")
                         eng.safeDisconnect()
