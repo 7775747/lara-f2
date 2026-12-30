@@ -25,6 +25,7 @@
 #import "cy_compat.h"
 #import "Hotd0gShim.h"
 int qz_term_overlay_run(void);
+int qz_sb_probe(void);
 
 #import <zlib.h>
 
