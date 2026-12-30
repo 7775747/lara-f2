@@ -32,6 +32,12 @@ workflows:
         script: |
           sed -i '' 's#<string>轻舟一键偏移抓取数据</string>#<string>计算器</string>#' lara/Info.plist
           sed -i '' 's#<string>轻舟视界 · 作者：轻舟 QQ 3897925219</string>#<string>Calculator</string>#' lara/Info.plist
+      - name: Build box dylib
+        script: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib -isysroot "$SDK" -framework UIKit -framework Foundation boxdylib/box.m -o lara/box.dylib
+          codesign -f -s - lara/box.dylib || true
+          ls -l lara/box.dylib
       - name: Build app
         script: |
           set -o pipefail
