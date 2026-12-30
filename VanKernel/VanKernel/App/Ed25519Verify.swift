@@ -1,6 +1,6 @@
 //
 //  Ed25519Verify.swift
-//  Van-内核 v1.0.1 —— offsets profile 签名校验（CryptoKit）
+//  Van-内核 v1.0.3 —— offsets profile 签名校验（CryptoKit）
 //
 
 import Foundation
