@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// 新界面 —— 只为「SpringBoard dylib 注入器」这一个项目做
 struct VKInjectRoot: View {
