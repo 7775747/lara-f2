@@ -55,6 +55,7 @@ final class QZPipRadar: NSObject, AVPictureInPictureControllerDelegate,
         NSLog("[pip] created possible=%d active=%d", c.isPictureInPicturePossible ? 1 : 0, c.isPictureInPictureActive ? 1 : 0)
         if c.isPictureInPicturePossible { c.startPictureInPicture(); return "小雷达已起（画中画）" }
         return "小雷达已准备好（等系统放行）"
+    }
 
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
         guard keyPath == "isPictureInPicturePossible", let c = pip else { return }
@@ -62,7 +63,6 @@ final class QZPipRadar: NSObject, AVPictureInPictureControllerDelegate,
         if c.isPictureInPicturePossible && !c.isPictureInPictureActive {
             c.startPictureInPicture()
         }
-    }
     }
 
     func stop() {
