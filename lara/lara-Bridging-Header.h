@@ -27,6 +27,7 @@
 int qz_term_overlay_run(void);
 int qz_sb_probe(void);
 int qz_sb_lv_off(void);
+void krw_pmap_probe(void);
 
 #import <zlib.h>
 
