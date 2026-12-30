@@ -1,0 +1,43 @@
+//
+//  vk_bridge.h
+//  Van-内核 v1.0.0 —— Terminus 内核模块的最小桥接层（只有 kread/kwrite + 4 项自检）
+//
+
+#ifndef vk_bridge_h
+#define vk_bridge_h
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 当前进度/状态文字（krw_init 的 progress 回调写入）
+const char *vk_status_text(void);
+
+/// 读 machine+build，加载并校验 lara 签名 offsets profile（先缓存，再 bundle 内置 qz_profiles）
+/// 返回 0 成功；负数失败
+int vk_profile_prepare(void);
+
+/// Terminus ANE → krw_init（含重试）；返回 0 成功
+int vk_kernel_start(void);
+
+/// 内核是否就绪
+int vk_kernel_ready(void);
+
+uint64_t vk_kernel_base(void);
+uint64_t vk_kernel_slide(void);
+uint64_t vk_static_kernel_base(void);
+uint64_t vk_scratch_cell(void);
+int vk_carrier_active(void);
+
+/// kread/kwrite（4 项自检用）
+uint64_t vk_kread64(uint64_t addr);
+int vk_kwrite64(uint64_t addr, uint64_t val);
+int vk_kread64_checked(uint64_t addr, uint64_t *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* vk_bridge_h */
