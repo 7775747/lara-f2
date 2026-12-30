@@ -49,12 +49,18 @@ struct VKInjectRoot: View {
                             }
                         }
                     }
-                    bigButton("③ 停止 / 安全退出", color: Color(red: 0.45, green: 0.25, blue: 0.35)) {
+                    bigButton("③ 关掉 SpringBoard 的 REQUIRE_LV", color: Color(red: 0.75, green: 0.35, blue: 0.15)) {
+                        DispatchQueue.global().async {
+                            let r = qz_sb_lv_off()
+                            DispatchQueue.main.async { tip = r == 0 ? "REQUIRE_LV 已清 ✓" : "清 REQUIRE_LV 失败（\(r)）" }
+                        }
+                    }
+                    bigButton("④ 停止 / 安全退出", color: Color(red: 0.45, green: 0.25, blue: 0.35)) {
                         NSLog("[van] 点：停止")
                         eng.safeDisconnect()
                         tip = "已停"
                     }
-                    bigButton("④ 一键导出日志", color: Color(red: 0.15, green: 0.42, blue: 0.32)) {
+                    bigButton("⑤ 一键导出日志", color: Color(red: 0.15, green: 0.42, blue: 0.32)) {
                         let text = globallogger.allLogText()
                         NSLog("[van] 点：一键导出日志 %d 字节", text.count)
                         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
