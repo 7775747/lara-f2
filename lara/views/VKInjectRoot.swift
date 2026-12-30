@@ -7,6 +7,7 @@ struct VKInjectRoot: View {
     @State private var logTail = "（还没有日志）"
     @State private var tip = "—"
     @State private var probing = false
+    @State private var exportURL: URL?
 
     private let tick = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
@@ -33,6 +34,7 @@ struct VKInjectRoot: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
 
                     bigButton("① 注入内核（一键）", color: Color(red: 0.49, green: 0.34, blue: 1.0)) {
+                        NSLog("[van] 点：注入内核")
                         eng.start()
                     }
                     bigButton("② 探针：SpringBoard csflags", color: Color(red: 0.20, green: 0.55, blue: 0.85)) {
@@ -48,8 +50,30 @@ struct VKInjectRoot: View {
                         }
                     }
                     bigButton("③ 停止 / 安全退出", color: Color(red: 0.45, green: 0.25, blue: 0.35)) {
+                        NSLog("[van] 点：停止")
                         eng.safeDisconnect()
                         tip = "已停"
+                    }
+                    bigButton("④ 一键导出日志", color: Color(red: 0.15, green: 0.42, blue: 0.32)) {
+                        let text = globallogger.allLogText()
+                        NSLog("[van] 点：一键导出日志 %d 字节", text.count)
+                        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                        let url = dir.appendingPathComponent("van_log.txt")
+                        try? text.write(to: url, atomically: true, encoding: .utf8)
+                        UIPasteboard.general.string = text
+                        exportURL = url
+                        tip = "日志已存 & 已复制（\(text.count) 字节）"
+                    }
+                    if let u = exportURL {
+                        ShareLink(item: u) {
+                            Text("分享 / 保存日志文件")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.12))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
