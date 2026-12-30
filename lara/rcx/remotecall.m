@@ -584,7 +584,8 @@ static uint64_t rc_find_spilled_tro(uint64_t kstack, uint64_t initialTro,
         *savedTro = returnValue;
         return returnSlot;
     }
-    if (returnMatches == 0 && pointerMatches == 1) {
+    if (pointerMatches == 1) {
+        // 现场量：不靠写死的 lockReturn，直接在栈上找 dummy TRO 那个值
         *savedTro = pointerValue;
         return pointerSlot;
     }
