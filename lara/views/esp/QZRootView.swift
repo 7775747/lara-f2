@@ -946,7 +946,7 @@ struct QZDiagPage: View {
                 VStack(spacing: 10) {
                     diagButton("启动悬浮窗（Terminus Demo）") {
                         let r = qz_term_overlay_run()
-                        tip = r == 0 ? "悬浮窗已发出 ✓" : "悬浮窗失败（\(r)）"
+                        tip = r == 0 ? "悬浮窗已启动 ✓（那张小图出来就是成功）" : (r == -12 ? "悬浮窗失败：先重启手机再点一次" : "悬浮窗失败（\(r)）")
                     }
                     diagButton("复制日志") {
                         UIPasteboard.general.string = globallogger.allLogText()
