@@ -72,11 +72,32 @@ int vk_autooffset_run(void) {
         memset(&r, 0, sizeof(r));
         char err[256];
         err[0] = 0;
-        if (kpf_derive_file(kc.path.fileSystemRepresentation, &r, err, sizeof(err)) != 0) {
-            snprintf(gVkAutoSummary, sizeof(gVkAutoSummary), "自动偏移：kpf_derive 失败（%s）",
-                     err[0] ? err : "unknown");
-            gVkAutoState = -3;
-            return -3;
+        // 缓存加速：同一 kernelcache（size+mtime 不变）直接用上次的 KPFResult（plist 缓存）
+        NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:kc.path error:nil];
+        NSString *stamp = [NSString stringWithFormat:@"%@|%llu|%.0f|%zu|v1", ident,
+                           (unsigned long long)attrs.fileSize,
+                           attrs.fileModificationDate.timeIntervalSince1970,
+                           sizeof(KPFResult)];
+        NSString *cacheKey = [@"vk.kpf.cache." stringByAppendingString:ident];
+        NSDictionary *cached = [[NSUserDefaults standardUserDefaults] dictionaryForKey:cacheKey];
+        BOOL cacheHit = NO;
+        if ([cached[@"stamp"] isKindOfClass:NSString.class] &&
+            [cached[@"stamp"] isEqualToString:stamp] &&
+            [cached[@"result"] isKindOfClass:NSData.class] &&
+            [(NSData *)cached[@"result"] length] == sizeof(KPFResult)) {
+            memcpy(&r, ((NSData *)cached[@"result"]).bytes, sizeof(KPFResult));
+            cacheHit = YES;
+        }
+        if (!cacheHit) {
+            if (kpf_derive_file(kc.path.fileSystemRepresentation, &r, err, sizeof(err)) != 0) {
+                snprintf(gVkAutoSummary, sizeof(gVkAutoSummary), "自动偏移：kpf_derive 失败（%s）",
+                         err[0] ? err : "unknown");
+                gVkAutoState = -3;
+                return -3;
+            }
+            [[NSUserDefaults standardUserDefaults] setObject:
+                @{@"stamp": stamp, @"result": [NSData dataWithBytes:&r length:sizeof(KPFResult)]}
+                                                   forKey:cacheKey];
         }
 
         int match = 0, fill = 0, fix = 0;
@@ -114,8 +135,9 @@ int vk_autooffset_run(void) {
         #undef VK_AO_APPLY
 
         snprintf(gVkAutoSummary, sizeof(gVkAutoSummary),
-                 "自动偏移 ✅ kpf：uuid=%.36s static=0x%llx image=0x%llx text_exec=0x%llx scratch=0x%llx+0x%llx "
+                 "自动偏移 ✅ kpf%s：uuid=%.36s static=0x%llx image=0x%llx text_exec=0x%llx scratch=0x%llx+0x%llx "
                  "hostvm=0x%llx/0x%llx bulk=0x%llx/0x%llx ane_subtype=%u 对照 match=%d fill=%d fix=%d",
+                 cacheHit ? "（缓存）" : "",
                  r.kernelUUID,
                  (unsigned long long)r.staticKernelBase,
                  (unsigned long long)r.imageSize,
