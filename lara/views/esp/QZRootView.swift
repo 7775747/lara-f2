@@ -158,7 +158,7 @@ struct QZHomePage: View {
                     .font(.system(size: 11)).foregroundColor(VK.dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                VKMenuRow(icon: "scope", title: "绘制功能", sub: "名字 / 血条 / 距离 / 只画敌人") { page = .draw }
+                VKMenuRow(icon: "scope", title: "绘制功能", sub: "名字 / 血条 / 距离 / 队标 / 预警 / 射线") { page = .draw }
                 VKMenuRow(icon: "shippingbox.fill", title: "物资功能", sub: "还在做") { page = .loot }
                 VKMenuRow(icon: "slider.horizontal.3", title: "绘图设置", sub: "框样式 / 颜色 / 线宽 / 帧率") { page = .settings }
                 VKMenuRow(icon: "viewfinder", title: "绘制预览", sub: "App 内预览") { page = .preview }
@@ -292,7 +292,6 @@ struct QZDrawOptions: View {
     @AppStorage("qcShowTeam") private var showTeam = true
     @AppStorage("qcWarn") private var showWarn = false
     @AppStorage("qcRay") private var showRay = false
-    @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
     @AppStorage("qcMaxDist") private var maxDist = 0.0
 
     private var distSel: Binding<Int> {
@@ -310,7 +309,6 @@ struct QZDrawOptions: View {
                     VKToggleRow(title: "队标", isOn: $showTeam)
                     VKToggleRow(title: "预警（360° 环绕）", isOn: $showWarn)
                     VKToggleRow(title: "射线", isOn: $showRay)
-                    VKToggleRow(title: "只画敌人", isOn: $onlyEnemy)
                 }
             }
             VKCard(title: "距离上限") {
@@ -700,7 +698,6 @@ struct QZPreview: View {
     @AppStorage("qcShowTeam") private var showTeam = true
     @AppStorage("qcWarn") private var showWarn = false
     @AppStorage("qcRay") private var showRay = false
-    @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
     @AppStorage("qcBoxStyle") private var boxStyle = 0
     @AppStorage("qcTheme") private var theme = 0
     @AppStorage("qcOutline") private var boxOutline = true
@@ -734,7 +731,7 @@ struct QZPreview: View {
     private var shown: [QZBox] {
         eng.hits.filter { b in
             if b.isSelf { return false }
-            if onlyEnemy && !b.enemy { return false }
+            if !b.enemy { return false }
             return true
         }
     }
@@ -766,6 +763,35 @@ struct QZPreview: View {
                         let lw = CGFloat(max(1.0, min(3.0, lineW)))
                         let alpha = max(0.25, min(1.0, opacity))
                         let t = CGFloat(max(2.0, min(8.0, hpThick)))
+                        // 360° 方位标：只对「视野外/背后」的敌人（视野里看到的不标）
+                        if showWarn {
+                            for d in eng.dirs {
+                                let a = d.ang * Double.pi / 180.0
+                                let vx = CGFloat(sin(a))
+                                let vy = CGFloat(-cos(a))
+                                let tx = (W / 2) / max(abs(vx), 0.0001)
+                                let ty = (H / 2) / max(abs(vy), 0.0001)
+                                let te = min(tx, ty)
+                                let px = W / 2 + vx * te
+                                let py = H / 2 + vy * te
+                                let wc = vkColor(warnColor).opacity(max(0.2, min(1.0, warnAlpha)))
+                                let sz = CGFloat(max(14.0, min(28.0, warnSize + 8)))
+                                if warnStyle == 0 {
+                                    ctx.fill(Path(ellipseIn: CGRect(x: px - sz / 2, y: py - sz / 2, width: sz, height: sz)), with: .color(wc))
+                                } else if warnStyle == 1 {
+                                    var p = Path()
+                                    p.move(to: CGPoint(x: px, y: py - sz / 2))
+                                    p.addLine(to: CGPoint(x: px + sz / 2, y: py + sz / 2))
+                                    p.addLine(to: CGPoint(x: px - sz / 2, y: py + sz / 2))
+                                    p.closeSubpath()
+                                    ctx.fill(p, with: .color(wc))
+                                } else {
+                                    ctx.fill(Path(roundedRect: CGRect(x: px - sz / 3, y: py - sz / 2, width: sz * 2 / 3, height: sz), cornerRadius: 2), with: .color(wc))
+                                }
+                                let dtx = Text("\(Int(d.dist))m").font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
+                                ctx.draw(dtx, at: CGPoint(x: px, y: py), anchor: .center)
+                            }
+                        }
                         for b in shown {
                             let x = CGFloat(b.rect.minX) * s
                             let y = CGFloat(b.rect.minY) * s
@@ -875,38 +901,6 @@ struct QZPreview: View {
                                 }
                             }
 
-                            // ---- 预警（360° 方位）：不画圈，标识贴在屏幕边上 ----
-                            // 方向 = 敌人相对自己的方位（后→底边，左前→左上，正前→顶边）；标识里带距离
-                            if showWarn {
-                                let cx0 = W / 2
-                                let cy0 = H / 2
-                                let dx = r.midX - cx0
-                                let dy = r.midY - cy0
-                                let ang = atan2(dy, dx)
-                                let ca = cos(ang)
-                                let sa = sin(ang)
-                                let tx = (W / 2) / max(abs(ca), 0.0001)
-                                let ty = (H / 2) / max(abs(sa), 0.0001)
-                                let te = min(tx, ty)
-                                let px = cx0 + ca * te
-                                let py = cy0 + sa * te
-                                let wc = vkColor(warnColor).opacity(max(0.2, min(1.0, warnAlpha)))
-                                let sz = CGFloat(max(14.0, min(28.0, warnSize + 8)))
-                                if warnStyle == 0 {
-                                    ctx.fill(Path(ellipseIn: CGRect(x: px - sz / 2, y: py - sz / 2, width: sz, height: sz)), with: .color(wc))
-                                } else if warnStyle == 1 {
-                                    var p = Path()
-                                    p.move(to: CGPoint(x: px, y: py - sz / 2))
-                                    p.addLine(to: CGPoint(x: px + sz / 2, y: py + sz / 2))
-                                    p.addLine(to: CGPoint(x: px - sz / 2, y: py + sz / 2))
-                                    p.closeSubpath()
-                                    ctx.fill(p, with: .color(wc))
-                                } else {
-                                    ctx.fill(Path(roundedRect: CGRect(x: px - sz / 3, y: py - sz / 2, width: sz * 2 / 3, height: sz), cornerRadius: 2), with: .color(wc))
-                                }
-                                let dtx = Text("\(Int(b.dist))m").font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
-                                ctx.draw(dtx, at: CGPoint(x: px, y: py), anchor: .center)
-                            }
                         }
                     }
                 }
@@ -1012,6 +1006,12 @@ struct QZAboutSheet: View {
 }
 
 
+struct QZDir: Identifiable {
+    let id: Int
+    let ang: Double
+    let dist: Double
+}
+
 struct QZBox: Identifiable {
     let id: UInt64
     let rect: CGRect
@@ -1073,6 +1073,7 @@ final class QZCheatEngine: ObservableObject {
     @Published var status = "点「一键开启」"
     @Published var detail = "先注入内核；没开游戏也会先待命"
     @Published var hits: [QZBox] = []
+    @Published var dirs: [QZDir] = []
     @Published var screenW: Double = 2622
     @Published var screenH: Double = 1206
     @Published var gamePid: Int32 = 0
@@ -1348,6 +1349,12 @@ final class QZCheatEngine: ObservableObject {
                                enemy: b.enemy != 0, isSelf: b.is_self != 0, team: b.team))
         }
         boxes.sort { $0.dist < $1.dist }
+        var dirBuf = [qz_dir_t](repeating: qz_dir_t(), count: 32)
+        let dn = max(0, Int(qz_last_dirs(&dirBuf, 32)))
+        var dirs: [QZDir] = []
+        for i in 0..<min(dn, 32) {
+            dirs.append(QZDir(id: i, ang: Double(dirBuf[i].ang), dist: Double(dirBuf[i].dist)))
+        }
         // 对局识别：屏内有除自己以外的人 → 在对局里；只有自己/没人 → 大厅/结算
         let inMatch = boxes.contains { !$0.isSelf }
         if inMatch && now - lastMatchLog > 1.0 {
@@ -1359,6 +1366,7 @@ final class QZCheatEngine: ObservableObject {
         DispatchQueue.main.async {
             if inMatch {
                 self.hits = boxes
+                self.dirs = dirs
                 self.hitCount = boxes.count
                 self.lastNote = "屏内 \(boxes.count) 人"
                 if self.phase == .running {
@@ -1367,6 +1375,7 @@ final class QZCheatEngine: ObservableObject {
                 }
             } else {
                 self.hits = []
+                self.dirs = []
                 self.hitCount = 0
                 self.lastNote = "不在对局（大厅 / 结算）· 进对局自动画"
                 if self.phase == .running {
