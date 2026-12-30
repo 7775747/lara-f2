@@ -270,14 +270,27 @@ struct VKChips: View {
     }
 }
 
+func vkColor(_ i: Int) -> Color {
+    switch i {
+    case 0: return Color(red: 1.0, green: 0.28, blue: 0.28)
+    case 1: return Color(red: 0.35, green: 1.0, blue: 0.45)
+    case 2: return Color(red: 1.0, green: 0.85, blue: 0.25)
+    case 3: return Color(red: 0.45, green: 0.75, blue: 1.0)
+    case 4: return Color(red: 0.80, green: 0.60, blue: 1.0)
+    default: return .white
+    }
+}
+
 struct QZDrawOptions: View {
     @ObservedObject var eng: QZCheatEngine
+    @AppStorage("qcShowBox") private var showBox = true
     @AppStorage("qcShowName") private var showName = true
     @AppStorage("qcShowHP") private var showHP = true
     @AppStorage("qcShowDist") private var showDist = true
-    @AppStorage("qcShowHpPct") private var showHpPct = false
+    @AppStorage("qcShowTeam") private var showTeam = true
+    @AppStorage("qcWarn") private var showWarn = false
+    @AppStorage("qcRay") private var showRay = false
     @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
-    @AppStorage("qcShowSelf") private var showSelf = true
     @AppStorage("qcMaxDist") private var maxDist = 0.0
 
     private var distSel: Binding<Int> {
@@ -288,12 +301,14 @@ struct QZDrawOptions: View {
         VStack(spacing: 12) {
             VKCard(title: "显示内容") {
                 VStack(spacing: 12) {
+                    VKToggleRow(title: "方框", isOn: $showBox)
                     VKToggleRow(title: "名字", isOn: $showName)
-                    VKToggleRow(title: "血条", isOn: $showHP)
+                    VKToggleRow(title: "血条（总开关）", isOn: $showHP)
                     VKToggleRow(title: "距离", isOn: $showDist)
-                    VKToggleRow(title: "血量百分比", isOn: $showHpPct)
+                    VKToggleRow(title: "队标", isOn: $showTeam)
+                    VKToggleRow(title: "预警（360° 环绕）", isOn: $showWarn)
+                    VKToggleRow(title: "射线", isOn: $showRay)
                     VKToggleRow(title: "只画敌人", isOn: $onlyEnemy)
-                    VKToggleRow(title: "显示自己", isOn: $showSelf)
                 }
             }
             VKCard(title: "距离上限") {
@@ -316,6 +331,59 @@ struct QZLootOptions: View {
     }
 }
 
+struct QZColorChips: View {
+    @Binding var sel: Int
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(0..<5, id: \.self) { i in
+                Button { sel = i } label: {
+                    Circle().fill(vkColor(i)).frame(width: 24, height: 24)
+                        .overlay(Circle().stroke(Color.white, lineWidth: sel == i ? 2 : 0.5))
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+        }
+    }
+}
+
+struct QZSlider: View {
+    let label: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var mul: Double = 1
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text(label).font(.system(size: 13)).foregroundColor(.white.opacity(0.9))
+                Spacer()
+                Text(String(format: "%.0f", value * mul)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
+            }
+            Slider(value: $value, in: range).accentColor(VK.accent)
+        }
+    }
+}
+
+struct QZSampleRow<Content: View>: View {
+    let labels: [String]
+    let sel: Int
+    @ViewBuilder var content: (Int) -> Content
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<labels.count, id: \.self) { i in
+                VStack(spacing: 3) {
+                    content(i)
+                    Text(labels[i]).font(.system(size: 10)).foregroundColor(VK.dim)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(sel == i ? Color.white.opacity(0.12) : Color.clear))
+            }
+        }
+    }
+}
+
 struct QZSampleBox: View {
     let styleIdx: Int
     @AppStorage("qcTheme") private var theme = 0
@@ -328,12 +396,12 @@ struct QZSampleBox: View {
             let lw = CGFloat(max(1.0, min(3.0, lineW)))
             let alpha = max(0.25, min(1.0, opacity))
             let r = CGRect(x: 13, y: 9, width: sz.width - 26, height: sz.height - 18)
-            let c: Color
+            let col: Color
             switch theme {
-            case 0: c = Color(red: 0.45, green: 1.0, blue: 0.45)
-            case 1: c = Color(red: 0.40, green: 0.80, blue: 1.0)
-            case 2: c = Color(red: 0.70, green: 0.50, blue: 1.0)
-            default: c = Color(red: 1.0, green: 0.75, blue: 0.25)
+            case 0: col = Color(red: 0.45, green: 1.0, blue: 0.45)
+            case 1: col = Color(red: 0.40, green: 0.80, blue: 1.0)
+            case 2: col = Color(red: 0.70, green: 0.50, blue: 1.0)
+            default: col = Color(red: 1.0, green: 0.75, blue: 0.25)
             }
             let p: Path
             if styleIdx == 1 {
@@ -348,7 +416,7 @@ struct QZSampleBox: View {
                 p = RoundedRectangle(cornerRadius: styleIdx == 2 ? 6 : 0, style: .continuous).path(in: r)
             }
             if boxOutline { ctx.stroke(p, with: .color(Color.black.opacity(0.55)), lineWidth: lw + 2) }
-            ctx.stroke(p, with: .color(c.opacity(alpha)), lineWidth: lw)
+            ctx.stroke(p, with: .color(col.opacity(alpha)), lineWidth: lw)
         }
         .frame(width: 62, height: 52)
     }
@@ -363,15 +431,7 @@ struct QZSampleHp: View {
     var body: some View {
         Canvas { ctx, sz in
             let t = CGFloat(max(2.0, min(8.0, hpThick)))
-            let c: Color
-            switch hpColorIdx {
-            case 0: c = Color(red: 1.0, green: 0.28, blue: 0.28)
-            case 1: c = Color(red: 0.35, green: 1.0, blue: 0.45)
-            case 2: c = Color(red: 1.0, green: 0.85, blue: 0.25)
-            case 3: c = Color(red: 0.45, green: 0.75, blue: 1.0)
-            default: c = .white
-            }
-            let hpc = c.opacity(max(0.2, min(1.0, hpAlpha)))
+            let hpc = vkColor(hpColorIdx).opacity(max(0.2, min(1.0, hpAlpha)))
             let f = 0.72
             let pct = Int((f * 100).rounded())
             if styleIdx == 0 {
@@ -408,10 +468,105 @@ struct QZSampleHp: View {
     }
 }
 
+struct QZSampleText: View {
+    let text: String
+    let style: Int
+    let colorIdx: Int
+    let size: Double
+    let alpha: Double
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundColor(vkColor(colorIdx).opacity(max(0.2, alpha)))
+            .padding(.horizontal, style == 2 ? 5 : 0)
+            .padding(.vertical, style == 1 ? 2 : 0)
+            .background(
+                Group {
+                    if style == 1 { RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.55)) }
+                    else if style == 2 { RoundedRectangle(cornerRadius: 4).fill(vkColor(colorIdx).opacity(0.22)) }
+                    else { Color.clear }
+                }
+            )
+            .overlay(
+                Group {
+                    if style == 2 { RoundedRectangle(cornerRadius: 4).stroke(vkColor(colorIdx).opacity(0.8), lineWidth: 0.6) }
+                    else { Color.clear }
+                }
+            )
+            .frame(height: 30)
+    }
+}
+
+struct QZSampleTeam: View {
+    let style: Int
+    @AppStorage("qcTeamColor") private var colorIdx = 0
+    @AppStorage("qcTeamSize") private var size = 14.0
+    @AppStorage("qcTeamAlpha") private var alpha = 1.0
+    var body: some View {
+        let c = vkColor(colorIdx).opacity(max(0.2, min(1.0, alpha)))
+        ZStack {
+            if style == 0 {
+                RoundedRectangle(cornerRadius: 4).fill(c).frame(width: 22, height: 16)
+                Text("T").font(.system(size: 10, weight: .heavy)).foregroundColor(.black)
+            } else if style == 1 {
+                Circle().fill(c).frame(width: 16, height: 16)
+            } else {
+                RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 22, height: 5)
+            }
+        }
+        .frame(height: 30)
+    }
+}
+
+struct QZSampleWarn: View {
+    let style: Int
+    @AppStorage("qcWarnColor") private var colorIdx = 0
+    @AppStorage("qcWarnSize") private var size = 12.0
+    @AppStorage("qcWarnAlpha") private var alpha = 1.0
+    var body: some View {
+        let c = vkColor(colorIdx).opacity(max(0.2, min(1.0, alpha)))
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.25), lineWidth: 1).frame(width: 26, height: 26)
+            if style == 0 {
+                Circle().fill(c).frame(width: 8, height: 8)
+            } else if style == 1 {
+                Image(systemName: "arrowtriangle.up.fill").font(.system(size: 10)).foregroundColor(c)
+            } else {
+                RoundedRectangle(cornerRadius: 1).fill(c).frame(width: 4, height: 12)
+            }
+        }
+        .frame(height: 30)
+    }
+}
+
+struct QZSampleRay: View {
+    let style: Int
+    @AppStorage("qcRayColor") private var colorIdx = 0
+    @AppStorage("qcRaySize") private var size = 1.5
+    @AppStorage("qcRayAlpha") private var alpha = 1.0
+    var body: some View {
+        Canvas { ctx, sz in
+            var p = Path()
+            if style == 0 {
+                p.move(to: CGPoint(x: sz.width / 2, y: sz.height - 2))
+                p.addLine(to: CGPoint(x: sz.width / 2, y: 3))
+            } else if style == 1 {
+                p.move(to: CGPoint(x: sz.width / 2, y: 2))
+                p.addLine(to: CGPoint(x: sz.width / 2, y: sz.height - 3))
+            } else {
+                p.move(to: CGPoint(x: 3, y: sz.height / 2))
+                p.addLine(to: CGPoint(x: sz.width - 3, y: sz.height / 2))
+            }
+            ctx.stroke(p, with: .color(vkColor(colorIdx).opacity(max(0.2, min(1.0, alpha)))),
+                       lineWidth: CGFloat(max(1.0, min(4.0, size))))
+        }
+        .frame(width: 60, height: 30)
+    }
+}
+
 struct QZDrawSettings: View {
     @AppStorage("qcBoxStyle") private var boxStyle = 0
     @AppStorage("qcTheme") private var theme = 0
-    @AppStorage("qcBoxMat") private var boxMat = 0
     @AppStorage("qcOutline") private var boxOutline = true
     @AppStorage("qcLineW") private var lineW = 1.6
     @AppStorage("qcOpacity") private var opacity = 1.0
@@ -421,6 +576,26 @@ struct QZDrawSettings: View {
     @AppStorage("qcHpColor") private var hpColorIdx = 0
     @AppStorage("qcHpThick") private var hpThick = 3.0
     @AppStorage("qcHpAlpha") private var hpAlpha = 1.0
+    @AppStorage("qcNameStyle") private var nameStyle = 0
+    @AppStorage("qcNameColor") private var nameColor = 0
+    @AppStorage("qcNameSize") private var nameSize = 11.0
+    @AppStorage("qcNameAlpha") private var nameAlpha = 1.0
+    @AppStorage("qcDistStyle") private var distStyle = 0
+    @AppStorage("qcDistColor") private var distColor = 0
+    @AppStorage("qcDistSize") private var distSize = 11.0
+    @AppStorage("qcDistAlpha") private var distAlpha = 1.0
+    @AppStorage("qcTeamStyle") private var teamStyle = 0
+    @AppStorage("qcTeamColor") private var teamColor = 0
+    @AppStorage("qcTeamSize") private var teamSize = 14.0
+    @AppStorage("qcTeamAlpha") private var teamAlpha = 1.0
+    @AppStorage("qcWarnStyle") private var warnStyle = 0
+    @AppStorage("qcWarnColor") private var warnColor = 0
+    @AppStorage("qcWarnSize") private var warnSize = 12.0
+    @AppStorage("qcWarnAlpha") private var warnAlpha = 1.0
+    @AppStorage("qcRayStyle") private var rayStyle = 0
+    @AppStorage("qcRayColor") private var rayColor = 0
+    @AppStorage("qcRaySize") private var raySize = 1.5
+    @AppStorage("qcRayAlpha") private var rayAlpha = 1.0
 
     private var fpsSel: Binding<Int> {
         Binding(get: { Int(fps) }, set: { fps = Double($0) })
@@ -431,83 +606,80 @@ struct QZDrawSettings: View {
             VKCard(title: "框样式") {
                 VStack(spacing: 8) {
                     VKChips(items: [("方框", 0), ("四角", 1), ("圆角", 2)], sel: $boxStyle)
-                    HStack(spacing: 6) {
-                        ForEach(0..<3, id: \.self) { i in
-                            VStack(spacing: 3) {
-                                QZSampleBox(styleIdx: i)
-                                Text(["方框", "四角", "圆角"][i]).font(.system(size: 10)).foregroundColor(VK.dim)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(boxStyle == i ? Color.white.opacity(0.12) : Color.clear))
-                        }
-                    }
+                    QZSampleRow(labels: ["方框", "四角", "圆角"], sel: boxStyle) { i in QZSampleBox(styleIdx: i) }
                 }
             }
-            VKCard(title: "主题色") {
+            VKCard(title: "框颜色") {
                 VKChips(items: [("荧光绿", 0), ("冰蓝", 1), ("电紫", 2), ("琥珀", 3)], sel: $theme)
             }
-            VKCard(title: "框材质") {
-                VKChips(items: [("实线", 0), ("霓虹", 1), ("玻璃", 2), ("双线", 3)], sel: $boxMat)
-            }
-            VKToggleRowCard(title: "描边（黑边衬底，更清楚）", isOn: $boxOutline)
-            VKCard(title: "细调") {
+            VKCard(title: "框细调") {
                 VStack(spacing: 12) {
                     HStack {
-                        Text("线宽").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
+                        Text("描边（黑边衬底）").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
                         Spacer()
-                        Text(String(format: "%.1f", lineW)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
+                        Toggle("", isOn: $boxOutline).labelsHidden().tint(VK.accent)
                     }
-                    Slider(value: $lineW, in: 1...3, step: 0.2).accentColor(VK.accent)
-                    HStack {
-                        Text("透明度").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
-                        Spacer()
-                        Text(String(format: "%.0f%%", opacity * 100)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
-                    }
-                    Slider(value: $opacity, in: 0.3...1, step: 0.05).accentColor(VK.accent)
-                    HStack {
-                        Text("字号").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
-                        Spacer()
-                        Text(String(format: "%.0f", textSize)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
-                    }
-                    Slider(value: $textSize, in: 7...14, step: 1).accentColor(VK.accent)
+                    QZSlider(label: "线宽", value: $lineW, range: 1...3)
+                    QZSlider(label: "透明度", value: $opacity, range: 0.3...1, mul: 100)
+                    QZSlider(label: "文字大小", value: $textSize, range: 7...14)
                 }
             }
             VKCard(title: "血量样式") {
                 VStack(spacing: 8) {
                     VKChips(items: [("百分比", 0), ("圆环", 1), ("分段", 2)], sel: $hpStyle)
-                    HStack(spacing: 6) {
-                        ForEach(0..<3, id: \.self) { i in
-                            VStack(spacing: 3) {
-                                QZSampleHp(styleIdx: i)
-                                Text(["百分比", "圆环", "分段"][i]).font(.system(size: 10)).foregroundColor(VK.dim)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(hpStyle == i ? Color.white.opacity(0.12) : Color.clear))
-                        }
-                    }
+                    QZSampleRow(labels: ["百分比", "圆环", "分段"], sel: hpStyle) { i in QZSampleHp(styleIdx: i) }
+                    QZColorChips(sel: $hpColorIdx)
+                    QZSlider(label: "粗细", value: $hpThick, range: 2...8)
+                    QZSlider(label: "透明度", value: $hpAlpha, range: 0.2...1, mul: 100)
                 }
             }
-            VKCard(title: "血量颜色") {
-                VKChips(items: [("红", 0), ("绿", 1), ("黄", 2), ("蓝", 3), ("白", 4)], sel: $hpColorIdx)
+            VKCard(title: "名字") {
+                VStack(spacing: 8) {
+                    VKChips(items: [("白字", 0), ("底框", 1), ("标签", 2)], sel: $nameStyle)
+                    QZSampleRow(labels: ["白字", "底框", "标签"], sel: nameStyle) { i in
+                        QZSampleText(text: "玩家123", style: i, colorIdx: nameColor, size: nameSize, alpha: nameAlpha)
+                    }
+                    QZColorChips(sel: $nameColor)
+                    QZSlider(label: "大小", value: $nameSize, range: 8...20)
+                    QZSlider(label: "透明度", value: $nameAlpha, range: 0.2...1, mul: 100)
+                }
             }
-            VKCard(title: "血量自定义") {
-                VStack(spacing: 12) {
-                    HStack {
-                        Text("粗细").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
-                        Spacer()
-                        Text(String(format: "%.1f", hpThick)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
+            VKCard(title: "距离") {
+                VStack(spacing: 8) {
+                    VKChips(items: [("纯数字", 0), ("带底", 1), ("标签", 2)], sel: $distStyle)
+                    QZSampleRow(labels: ["纯数字", "带底", "标签"], sel: distStyle) { i in
+                        QZSampleText(text: "23m", style: i, colorIdx: distColor, size: distSize, alpha: distAlpha)
                     }
-                    Slider(value: $hpThick, in: 2...8, step: 0.5).accentColor(VK.accent)
-                    HStack {
-                        Text("透明度").font(.system(size: 14)).foregroundColor(.white.opacity(0.9))
-                        Spacer()
-                        Text(String(format: "%.0f%%", hpAlpha * 100)).font(.system(size: 12, design: .monospaced)).foregroundColor(VK.dim)
-                    }
-                    Slider(value: $hpAlpha, in: 0.2...1, step: 0.05).accentColor(VK.accent)
+                    QZColorChips(sel: $distColor)
+                    QZSlider(label: "大小", value: $distSize, range: 8...20)
+                    QZSlider(label: "透明度", value: $distAlpha, range: 0.2...1, mul: 100)
+                }
+            }
+            VKCard(title: "队标") {
+                VStack(spacing: 8) {
+                    VKChips(items: [("方块", 0), ("圆点", 1), ("短条", 2)], sel: $teamStyle)
+                    QZSampleRow(labels: ["方块", "圆点", "短条"], sel: teamStyle) { i in QZSampleTeam(style: i) }
+                    QZColorChips(sel: $teamColor)
+                    QZSlider(label: "大小", value: $teamSize, range: 8...24)
+                    QZSlider(label: "透明度", value: $teamAlpha, range: 0.2...1, mul: 100)
+                }
+            }
+            VKCard(title: "预警（360° 环绕）") {
+                VStack(spacing: 8) {
+                    VKChips(items: [("圆点", 0), ("三角", 1), ("竖条", 2)], sel: $warnStyle)
+                    QZSampleRow(labels: ["圆点", "三角", "竖条"], sel: warnStyle) { i in QZSampleWarn(style: i) }
+                    QZColorChips(sel: $warnColor)
+                    QZSlider(label: "大小", value: $warnSize, range: 6...24)
+                    QZSlider(label: "透明度", value: $warnAlpha, range: 0.2...1, mul: 100)
+                }
+            }
+            VKCard(title: "射线") {
+                VStack(spacing: 8) {
+                    VKChips(items: [("从下", 0), ("从上", 1), ("横线", 2)], sel: $rayStyle)
+                    QZSampleRow(labels: ["从下", "从上", "横线"], sel: rayStyle) { i in QZSampleRay(style: i) }
+                    QZColorChips(sel: $rayColor)
+                    QZSlider(label: "粗细", value: $raySize, range: 1...4)
+                    QZSlider(label: "透明度", value: $rayAlpha, range: 0.2...1, mul: 100)
                 }
             }
             VKCard(title: "扫描帧率") {
@@ -517,24 +689,16 @@ struct QZDrawSettings: View {
     }
 }
 
-struct VKToggleRowCard: View {
-    let title: String
-    @Binding var isOn: Bool
-    var body: some View {
-        VKCard {
-            HStack {
-                Text(title).font(.system(size: 14, weight: .medium)).foregroundColor(.white.opacity(0.9))
-                Spacer()
-                Toggle("", isOn: $isOn).labelsHidden().tint(VK.accent)
-            }
-        }
-    }
-}
-
 struct QZPreview: View {
     @ObservedObject var eng: QZCheatEngine
+    @AppStorage("qcShowBox") private var showBox = true
+    @AppStorage("qcShowName") private var showName = true
+    @AppStorage("qcShowHP") private var showHP = true
+    @AppStorage("qcShowDist") private var showDist = true
+    @AppStorage("qcShowTeam") private var showTeam = true
+    @AppStorage("qcWarn") private var showWarn = false
+    @AppStorage("qcRay") private var showRay = false
     @AppStorage("qcOnlyEnemy") private var onlyEnemy = false
-    @AppStorage("qcShowSelf") private var showSelf = true
     @AppStorage("qcBoxStyle") private var boxStyle = 0
     @AppStorage("qcTheme") private var theme = 0
     @AppStorage("qcOutline") private var boxOutline = true
@@ -544,33 +708,42 @@ struct QZPreview: View {
     @AppStorage("qcHpColor") private var hpColorIdx = 0
     @AppStorage("qcHpThick") private var hpThick = 3.0
     @AppStorage("qcHpAlpha") private var hpAlpha = 1.0
+    @AppStorage("qcNameStyle") private var nameStyle = 0
+    @AppStorage("qcNameColor") private var nameColor = 0
+    @AppStorage("qcNameSize") private var nameSize = 11.0
+    @AppStorage("qcNameAlpha") private var nameAlpha = 1.0
+    @AppStorage("qcDistStyle") private var distStyle = 0
+    @AppStorage("qcDistColor") private var distColor = 0
+    @AppStorage("qcDistSize") private var distSize = 11.0
+    @AppStorage("qcDistAlpha") private var distAlpha = 1.0
+    @AppStorage("qcTeamStyle") private var teamStyle = 0
+    @AppStorage("qcTeamColor") private var teamColor = 0
+    @AppStorage("qcTeamSize") private var teamSize = 14.0
+    @AppStorage("qcTeamAlpha") private var teamAlpha = 1.0
+    @AppStorage("qcWarnStyle") private var warnStyle = 0
+    @AppStorage("qcWarnColor") private var warnColor = 0
+    @AppStorage("qcWarnSize") private var warnSize = 12.0
+    @AppStorage("qcWarnAlpha") private var warnAlpha = 1.0
+    @AppStorage("qcRayStyle") private var rayStyle = 0
+    @AppStorage("qcRayColor") private var rayColor = 0
+    @AppStorage("qcRaySize") private var raySize = 1.5
+    @AppStorage("qcRayAlpha") private var rayAlpha = 1.0
 
     private var shown: [QZBox] {
         eng.hits.filter { b in
+            if b.isSelf { return false }
             if onlyEnemy && !b.enemy { return false }
-            if !showSelf && b.isSelf { return false }
             return true
         }
     }
 
-    private func color(_ b: QZBox) -> Color {
-        if b.isSelf { return Color(red: 0.35, green: 0.80, blue: 1.0) }
+    private func boxColor(_ b: QZBox) -> Color {
         if !b.enemy { return Color(red: 1.0, green: 0.75, blue: 0.2) }
         switch theme {
         case 0: return Color(red: 0.45, green: 1.0, blue: 0.45)
         case 1: return Color(red: 0.40, green: 0.80, blue: 1.0)
         case 2: return Color(red: 0.70, green: 0.50, blue: 1.0)
         default: return Color(red: 1.0, green: 0.75, blue: 0.25)
-        }
-    }
-
-    private var hpColor: Color {
-        switch hpColorIdx {
-        case 0: return Color(red: 1.0, green: 0.28, blue: 0.28)
-        case 1: return Color(red: 0.35, green: 1.0, blue: 0.45)
-        case 2: return Color(red: 1.0, green: 0.85, blue: 0.25)
-        case 3: return Color(red: 0.45, green: 0.75, blue: 1.0)
-        default: return .white
         }
     }
 
@@ -583,78 +756,146 @@ struct QZPreview: View {
             }
             GeometryReader { geo in
                 let s = geo.size.width / CGFloat(max(1.0, eng.screenW))
+                let W = geo.size.width
+                let H = geo.size.width * CGFloat(eng.screenH / max(1.0, eng.screenW))
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.55))
                     Canvas { ctx, _ in
                         let lw = CGFloat(max(1.0, min(3.0, lineW)))
                         let alpha = max(0.25, min(1.0, opacity))
                         let t = CGFloat(max(2.0, min(8.0, hpThick)))
-                        let hpc = hpColor.opacity(max(0.2, min(1.0, hpAlpha)))
                         for b in shown {
                             let x = CGFloat(b.rect.minX) * s
                             let y = CGFloat(b.rect.minY) * s
                             let bw = max(2.0, CGFloat(b.rect.width) * s)
                             let bh = max(2.0, CGFloat(b.rect.height) * s)
                             let r = CGRect(x: x, y: y, width: bw, height: bh)
-                            let c = color(b).opacity(alpha)
+                            let c = boxColor(b).opacity(alpha)
 
-                            // ---- 框 ----
-                            let boxPath: Path
-                            if boxStyle == 1 {
+                            // ---- 射线 ----
+                            if showRay {
                                 var p = Path()
-                                let L = max(4.0, min(bw, bh) * 0.28)
-                                p.move(to: CGPoint(x: r.minX, y: r.minY + L)); p.addLine(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + L, y: r.minY))
-                                p.move(to: CGPoint(x: r.maxX - L, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + L))
-                                p.move(to: CGPoint(x: r.maxX, y: r.maxY - L)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX - L, y: r.maxY))
-                                p.move(to: CGPoint(x: r.minX + L, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY - L))
-                                boxPath = p
-                            } else {
-                                let rr = RoundedRectangle(cornerRadius: boxStyle == 2 ? 6 : 0, style: .continuous)
-                                boxPath = rr.path(in: r)
+                                if rayStyle == 0 {
+                                    p.move(to: CGPoint(x: W / 2, y: H)); p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+                                } else if rayStyle == 1 {
+                                    p.move(to: CGPoint(x: W / 2, y: 0)); p.addLine(to: CGPoint(x: r.midX, y: r.minY))
+                                } else {
+                                    p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.midX, y: r.midY))
+                                }
+                                ctx.stroke(p, with: .color(vkColor(rayColor).opacity(max(0.2, min(1.0, rayAlpha)))),
+                                           lineWidth: CGFloat(max(1.0, min(4.0, raySize))))
                             }
-                            if boxOutline {
-                                ctx.stroke(boxPath, with: .color(Color.black.opacity(0.55)), lineWidth: lw + 2.0)
+
+                            // ---- 方框 ----
+                            if showBox {
+                                let boxPath: Path
+                                if boxStyle == 1 {
+                                    var p = Path()
+                                    let L = max(4.0, min(bw, bh) * 0.28)
+                                    p.move(to: CGPoint(x: r.minX, y: r.minY + L)); p.addLine(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + L, y: r.minY))
+                                    p.move(to: CGPoint(x: r.maxX - L, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + L))
+                                    p.move(to: CGPoint(x: r.maxX, y: r.maxY - L)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX - L, y: r.maxY))
+                                    p.move(to: CGPoint(x: r.minX + L, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY - L))
+                                    boxPath = p
+                                } else {
+                                    boxPath = RoundedRectangle(cornerRadius: boxStyle == 2 ? 6 : 0, style: .continuous).path(in: r)
+                                }
+                                if boxOutline { ctx.stroke(boxPath, with: .color(Color.black.opacity(0.55)), lineWidth: lw + 2) }
+                                ctx.stroke(boxPath, with: .color(c), lineWidth: lw)
                             }
-                            ctx.stroke(boxPath, with: .color(c), lineWidth: lw)
 
                             // ---- 血条 ----
                             let f = max(0.0, min(1.0, b.hpMax > 0 ? b.hp / b.hpMax : 0.0))
                             let pct = Int((f * 100).rounded())
-                            if hpStyle == 0 {
-                                // 只有百分比
-                                let tx = Text("\(pct)%").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
-                                ctx.draw(tx, at: CGPoint(x: r.midX, y: r.minY - 9), anchor: .center)
-                            } else if hpStyle == 1 {
-                                // 圆环（中间是血量数字）
-                                let d = max(20.0, t * 7.0)
-                                let center = CGPoint(x: r.minX - d / 2 - 4, y: r.midY)
-                                var bg = Path(); bg.addArc(center: center, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(270), clockwise: false)
-                                ctx.stroke(bg, with: .color(Color.black.opacity(0.5)), lineWidth: t + 2)
-                                ctx.stroke(bg, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
-                                var prog = Path()
-                                prog.addArc(center: center, radius: d / 2, startAngle: .degrees(-90),
-                                            endAngle: .degrees(-90 + 360 * f), clockwise: false)
-                                if f > 0.001 {
-                                    ctx.stroke(prog, with: .color(hpc), style: StrokeStyle(lineWidth: t, lineCap: .round))
+                            let hpc = vkColor(hpColorIdx).opacity(max(0.2, min(1.0, hpAlpha)))
+                            if showHP {
+                                if hpStyle == 0 {
+                                    let tx = Text("\(pct)%").font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
+                                    ctx.draw(tx, at: CGPoint(x: r.midX, y: r.minY - 9), anchor: .center)
+                                } else if hpStyle == 1 {
+                                    let d = max(20.0, t * 7.0)
+                                    let center = CGPoint(x: r.minX - d / 2 - 4, y: r.midY)
+                                    var bg = Path(); bg.addArc(center: center, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(270), clockwise: false)
+                                    ctx.stroke(bg, with: .color(Color.black.opacity(0.5)), lineWidth: t + 2)
+                                    ctx.stroke(bg, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
+                                    var prog = Path()
+                                    prog.addArc(center: center, radius: d / 2, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * f), clockwise: false)
+                                    if f > 0.001 {
+                                        ctx.stroke(prog, with: .color(hpc), style: StrokeStyle(lineWidth: t, lineCap: .round))
+                                    }
+                                    let tx = Text("\(pct)").font(.system(size: max(9.0, d * 0.34), weight: .heavy)).foregroundColor(.white)
+                                    ctx.draw(tx, at: center, anchor: .center)
+                                } else {
+                                    let segs = 8
+                                    let gap: CGFloat = 1.5
+                                    let wbar = max(bw, 36.0)
+                                    let x0 = r.midX - wbar / 2
+                                    let segW = (wbar - CGFloat(segs - 1) * gap) / CGFloat(segs)
+                                    let y0 = r.minY - 8 - (t + 2)
+                                    let bgR = CGRect(x: x0 - 1.5, y: y0 - 1.5, width: wbar + 3, height: t + 2 + 3)
+                                    ctx.fill(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.black.opacity(0.5)))
+                                    ctx.stroke(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.white.opacity(0.35)), lineWidth: 0.5)
+                                    for i in 0..<segs {
+                                        let on = (Double(i) + 0.5) / Double(segs) <= f
+                                        let rr = CGRect(x: x0 + CGFloat(i) * (segW + gap), y: y0, width: segW, height: t + 2)
+                                        ctx.fill(Path(roundedRect: rr, cornerRadius: 1.5), with: .color(on ? hpc : Color.white.opacity(0.15)))
+                                    }
                                 }
-                                let tx = Text("\(pct)").font(.system(size: max(9.0, d * 0.34), weight: .heavy)).foregroundColor(.white)
-                                ctx.draw(tx, at: center, anchor: .center)
-                            } else {
-                                // 分段式
-                                let segs = 8
-                                let gap: CGFloat = 1.5
-                                let wbar = max(bw, 36.0)
-                                let x0 = r.midX - wbar / 2
-                                let segW = (wbar - CGFloat(segs - 1) * gap) / CGFloat(segs)
-                                let y0 = r.minY - 8 - (t + 2)
-                                let bgR = CGRect(x: x0 - 1.5, y: y0 - 1.5, width: wbar + 3, height: t + 2 + 3)
-                                ctx.fill(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.black.opacity(0.5)))
-                                ctx.stroke(Path(roundedRect: bgR, cornerRadius: 3), with: .color(Color.white.opacity(0.35)), lineWidth: 0.5)
-                                for i in 0..<segs {
-                                    let on = (Double(i) + 0.5) / Double(segs) <= f
-                                    let rr = CGRect(x: x0 + CGFloat(i) * (segW + gap), y: y0, width: segW, height: t + 2)
-                                    ctx.fill(Path(roundedRect: rr, cornerRadius: 1.5),
-                                             with: .color(on ? hpc : Color.white.opacity(0.15)))
+                            }
+
+                            // ---- 名字 ----
+                            if showName && !b.name.isEmpty {
+                                let tx = Text(b.name)
+                                    .font(.system(size: CGFloat(max(8.0, min(20.0, nameSize))), weight: .bold))
+                                    .foregroundColor(vkColor(nameColor).opacity(max(0.2, min(1.0, nameAlpha))))
+                                ctx.draw(tx, at: CGPoint(x: r.midX, y: r.minY - 22), anchor: .center)
+                            }
+
+                            // ---- 距离 ----
+                            if showDist {
+                                let tx = Text("\(Int(b.dist))m")
+                                    .font(.system(size: CGFloat(max(8.0, min(20.0, distSize))), weight: .bold))
+                                    .foregroundColor(vkColor(distColor).opacity(max(0.2, min(1.0, distAlpha))))
+                                ctx.draw(tx, at: CGPoint(x: r.midX, y: r.maxY + 10), anchor: .center)
+                            }
+
+                            // ---- 队标 ----
+                            if showTeam {
+                                let c2 = vkColor(teamColor).opacity(max(0.2, min(1.0, teamAlpha)))
+                                let bx = r.minX - 12
+                                let by = r.minY - 12
+                                if teamStyle == 0 {
+                                    ctx.fill(Path(roundedRect: CGRect(x: bx, y: by, width: 22, height: 14), cornerRadius: 4), with: .color(c2))
+                                } else if teamStyle == 1 {
+                                    ctx.fill(Path(ellipseIn: CGRect(x: bx + 3, y: by, width: 14, height: 14)), with: .color(c2))
+                                } else {
+                                    ctx.fill(Path(roundedRect: CGRect(x: bx, y: by + 5, width: 22, height: 5), cornerRadius: 2), with: .color(c2))
+                                }
+                            }
+
+                            // ---- 预警 360° 环绕 ----
+                            if showWarn {
+                                let cx0 = W / 2
+                                let cy0 = H / 2
+                                let dx = r.midX - cx0
+                                let dy = r.midY - cy0
+                                let ang = atan2(dy, dx)
+                                let rad = min(W, H) * 0.36
+                                let px = cx0 + cos(ang) * rad
+                                let py = cy0 + sin(ang) * rad
+                                let wc = vkColor(warnColor).opacity(max(0.2, min(1.0, warnAlpha)))
+                                let sz = CGFloat(max(6.0, min(24.0, warnSize)))
+                                if warnStyle == 0 {
+                                    ctx.fill(Path(ellipseIn: CGRect(x: px - sz / 2, y: py - sz / 2, width: sz, height: sz)), with: .color(wc))
+                                } else if warnStyle == 1 {
+                                    var p = Path()
+                                    p.move(to: CGPoint(x: px, y: py - sz / 2))
+                                    p.addLine(to: CGPoint(x: px + sz / 2, y: py + sz / 2))
+                                    p.addLine(to: CGPoint(x: px - sz / 2, y: py + sz / 2))
+                                    p.closeSubpath()
+                                    ctx.fill(p, with: .color(wc))
+                                } else {
+                                    ctx.fill(Path(roundedRect: CGRect(x: px - sz / 4, y: py - sz / 2, width: sz / 2, height: sz), cornerRadius: 1.5), with: .color(wc))
                                 }
                             }
                         }
