@@ -24,6 +24,8 @@
 #import "screentime.h"
 #import "cy_compat.h"
 #import "Hotd0gShim.h"
+#import "rcx_cy/rc_cy_glue.h"
+#import "rcx_cy/qz_overlay_js.h"
 int qz_term_overlay_run(void);
 int qz_sb_probe(void);
 int qz_sb_lv_off(void);
