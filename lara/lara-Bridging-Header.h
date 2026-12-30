@@ -23,6 +23,7 @@
 #import "ota.h"
 #import "screentime.h"
 #import "cy_compat.h"
+#import "Hotd0gShim.h"
 
 #import <zlib.h>
 
