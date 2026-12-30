@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.0.1 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.0.2 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -23,6 +23,8 @@ final class VKKernelModel: ObservableObject {
     @Published var tableOK = false
     @Published var offsetsLine = ""
     @Published var offsetsOK = false
+    @Published var rcLine = ""
+    @Published var rcOK = false
     @Published var remoteLine = ""
     @Published var refreshing = false
     @Published var skipIds: [String] = []
@@ -97,6 +99,14 @@ final class VKKernelModel: ObservableObject {
             offsetsOK = false
             offsetsLine = "ios-offsets-db 未收录 \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build) → 不支持"
         }
+        if let rc = VKRemoteCallProfiles.shared.match(machine: VKDeviceCatalog.machine, build: VKDeviceCatalog.build) {
+            rcOK = true
+            rcLine = String(format: "RemoteCall 表：v%@ \(rc.build) · \(rc.offsets.count) 条 · va %d-bit tag_mask 0x%llx（内置 %d 份）",
+                            rc.version, rc.vaBits, rc.tagMask, VKRemoteCallProfiles.shared.count)
+        } else {
+            rcOK = false
+            rcLine = "RemoteCall 表未收录 \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build) → 不支持"
+        }
     }
 
     /// 联网更新偏移表（多来源按序回退；成功后覆盖本地）
@@ -124,6 +134,10 @@ final class VKKernelModel: ObservableObject {
             tip = "ios-offsets-db 没有本机偏移表，不执行（fail-closed）"
             return
         }
+        guard rcOK else {
+            tip = "RemoteCall 表没有本机条目，不执行（fail-closed）"
+            return
+        }
         if ready || vk_kernel_ready() != 0 {
             runChecks()
             return
@@ -146,7 +160,14 @@ final class VKKernelModel: ObservableObject {
             } else {
                 applyNote = "偏移表取不到（fail-closed）"
             }
-            DispatchQueue.main.async { self.remoteLine = applyNote }
+            // L1ght RemoteCall 表（含 va_layout）也写进偏移全局量
+            var rcNote = ""
+            if let e = VKRemoteCallProfiles.shared.match(machine: VKDeviceCatalog.machine,
+                                                         build: VKDeviceCatalog.build) {
+                let r2 = VKRemoteCallProfiles.shared.apply(e)
+                rcNote = "RemoteCall 表：\(e.offsets.count) 条 → off_* 命中 \(r2.applied)（未映射 \(r2.missing)）"
+            }
+            DispatchQueue.main.async { self.remoteLine = applyNote + "　" + rcNote }
             let rc: Int32 = (pr == 0) ? vk_kernel_start() : Int32(pr)
             let st = String(cString: vk_status_text())
             DispatchQueue.main.async {
