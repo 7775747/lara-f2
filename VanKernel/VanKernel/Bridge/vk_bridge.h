@@ -36,6 +36,12 @@ uint64_t vk_kread64(uint64_t addr);
 int vk_kwrite64(uint64_t addr, uint64_t val);
 int vk_kread64_checked(uint64_t addr, uint64_t *out);
 
+/// 双读一致重试（L1ght kutils_read64_checked 做法）：同一地址连续两次值相同才接受，最多 8 次
+int vk_kread64_consistent(uint64_t addr, uint64_t *out);
+/// 最近一次 kread/kwrite 的真实返回码 + 步骤（不吞成 -4）
+int vk_last_rc(void);
+const char *vk_last_step(void);
+
 /// gzip 解压（offsets_db 的 *.json.gz）；返回 0 成功，outLen 为解压长度
 int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *outLen);
 
