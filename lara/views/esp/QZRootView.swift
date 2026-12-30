@@ -13,7 +13,7 @@ import QuartzCore
 // MARK: - 新界面（YD-Pro 风格 · 一个开关 + 四个页面）
 
 enum QZPage {
-    case home, draw, loot, settings, preview
+    case home, draw, loot, settings, preview, diag
 }
 
 enum VK {
@@ -45,6 +45,8 @@ struct QZRootView: View {
                 QZSubPage(title: "绘图设置", page: $page) { QZDrawSettings() }
             case .preview:
                 QZSubPage(title: "绘制预览", page: $page) { QZPreview(eng: eng) }
+            case .diag:
+                QZSubPage(title: "设置 · 状态", page: $page) { QZDiagPage(eng: eng) }
             }
         }
         .onChange(of: mgr.dsready) { ok in
@@ -110,7 +112,7 @@ struct QZHomePage: View {
                     Text("Van-内核").font(.system(size: 24, weight: .heavy)).foregroundColor(.white)
                     Text("v\(ver)").font(.system(size: 12, weight: .semibold)).foregroundColor(VK.dim)
                     Spacer()
-                    Button { page = .settings } label: {
+                    Button { page = .diag } label: {
                         Image(systemName: "gearshape.fill").font(.system(size: 15, weight: .semibold))
                             .foregroundColor(.white).frame(width: 34, height: 34)
                             .background(Circle().fill(Color.white.opacity(0.10)))
@@ -764,14 +766,6 @@ struct QZPreview: View {
                         let lw = CGFloat(max(1.0, min(3.0, lineW)))
                         let alpha = max(0.25, min(1.0, opacity))
                         let t = CGFloat(max(2.0, min(8.0, hpThick)))
-                        // 预警：以自己（屏幕中心）为圆心的那一圈
-                        if showWarn {
-                            let cx0 = W / 2, cy0 = H / 2
-                            let rad = min(W, H) * 0.36
-                            let ring = Path(ellipseIn: CGRect(x: cx0 - rad, y: cy0 - rad, width: rad * 2, height: rad * 2))
-                            ctx.stroke(ring, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
-                            ctx.fill(Path(ellipseIn: CGRect(x: cx0 - 2, y: cy0 - 2, width: 4, height: 4)), with: .color(Color.white.opacity(0.5)))
-                        }
                         for b in shown {
                             let x = CGFloat(b.rect.minX) * s
                             let y = CGFloat(b.rect.minY) * s
@@ -881,18 +875,23 @@ struct QZPreview: View {
                                 }
                             }
 
-                            // ---- 预警 360° 环绕 ----
+                            // ---- 预警（360° 方位）：不画圈，标识贴在屏幕边上 ----
+                            // 方向 = 敌人相对自己的方位（后→底边，左前→左上，正前→顶边）；标识里带距离
                             if showWarn {
                                 let cx0 = W / 2
                                 let cy0 = H / 2
                                 let dx = r.midX - cx0
                                 let dy = r.midY - cy0
                                 let ang = atan2(dy, dx)
-                                let rad = min(W, H) * 0.36
-                                let px = cx0 + cos(ang) * rad
-                                let py = cy0 + sin(ang) * rad
+                                let ca = cos(ang)
+                                let sa = sin(ang)
+                                let tx = (W / 2) / max(abs(ca), 0.0001)
+                                let ty = (H / 2) / max(abs(sa), 0.0001)
+                                let te = min(tx, ty)
+                                let px = cx0 + ca * te
+                                let py = cy0 + sa * te
                                 let wc = vkColor(warnColor).opacity(max(0.2, min(1.0, warnAlpha)))
-                                let sz = CGFloat(max(6.0, min(24.0, warnSize)))
+                                let sz = CGFloat(max(14.0, min(28.0, warnSize + 8)))
                                 if warnStyle == 0 {
                                     ctx.fill(Path(ellipseIn: CGRect(x: px - sz / 2, y: py - sz / 2, width: sz, height: sz)), with: .color(wc))
                                 } else if warnStyle == 1 {
@@ -903,8 +902,10 @@ struct QZPreview: View {
                                     p.closeSubpath()
                                     ctx.fill(p, with: .color(wc))
                                 } else {
-                                    ctx.fill(Path(roundedRect: CGRect(x: px - sz / 4, y: py - sz / 2, width: sz / 2, height: sz), cornerRadius: 1.5), with: .color(wc))
+                                    ctx.fill(Path(roundedRect: CGRect(x: px - sz / 3, y: py - sz / 2, width: sz * 2 / 3, height: sz), cornerRadius: 2), with: .color(wc))
                                 }
+                                let dtx = Text("\(Int(b.dist))m").font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
+                                ctx.draw(dtx, at: CGPoint(x: px, y: py), anchor: .center)
                             }
                         }
                     }
@@ -916,6 +917,80 @@ struct QZPreview: View {
     }
 }
 
+
+struct QZDiagPage: View {
+    @EnvironmentObject private var mgr: laramgr
+    @ObservedObject var eng: QZCheatEngine
+    @Binding var page: QZPage
+    @State private var tip = ""
+    @AppStorage("keepAlive") private var keepAlive = true
+
+    private var ver: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "?"
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            VKCard(title: "内核状态") {
+                VStack(spacing: 8) {
+                    VKInfoRow("内核读写", mgr.dsready ? "已就绪 ✓" : "未注入 ✗")
+                    VKInfoRow("载体", eng.carrier)
+                    VKInfoRow("游戏进程", eng.gamePid > 0 ? "PID \(eng.gamePid)" : "—")
+                    VKInfoRow("屏内命中", "\(eng.hitCount)")
+                    VKInfoRow("当前状态", eng.status)
+                    VKInfoRow("支持情况", QZSupportIndex.localSummary())
+                }
+            }
+            VKCard(title: "错误 / 详情") {
+                Text(eng.detail.isEmpty ? "没有错误" : eng.detail)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(eng.detail.isEmpty ? VK.dim : Color(red: 1.0, green: 0.6, blue: 0.4))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VKCard(title: "工具") {
+                VStack(spacing: 10) {
+                    diagButton("一键偏移（和平精英更新后点这个）") {
+                        let r = eng.rescanOffsets()
+                        tip = r == 0 ? "偏移已更新 ✓" : "偏移更新失败（\(r)）"
+                    }
+                    diagButton("复制日志") {
+                        UIPasteboard.general.string = globallogger.allLogText()
+                        tip = "日志已复制到剪贴板"
+                    }
+                    diagButton("清空日志") {
+                        globallogger.clear()
+                        tip = "日志已清空"
+                    }
+                }
+            }
+            if !tip.isEmpty {
+                Text(tip).font(.system(size: 12)).foregroundColor(VK.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VKCard(title: "后台保活") {
+                VKToggleRow(title: "常驻后台（静音音频保活）", isOn: $keepAlive)
+                    .onChange(of: keepAlive) { on in
+                        if on != kaenabled { toggleka() }
+                    }
+            }
+            VKCard(title: "关于设备") {
+                VStack(spacing: 8) {
+                    VKInfoRow("版本", "v\(ver)")
+                    VKInfoRow("系统", "iOS \(UIDevice.current.systemVersion)")
+                }
+            }
+        }
+    }
+
+    private func diagButton(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.10)))
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 struct QZAboutSheet: View {
     @Environment(\.dismiss) private var dismiss
