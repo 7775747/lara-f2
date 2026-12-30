@@ -3,6 +3,7 @@ import Combine
 
 /// VAN 最小探针：一步一步试「SpringBoard 会话 → JS 画框」
 struct VKProbeRoot: View {
+    @StateObject private var eng = QZCheatEngine()
     @State private var tip = "未开始"
     @State private var tail = ""
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -11,6 +12,14 @@ struct VKProbeRoot: View {
         VStack(spacing: 14) {
             Text("VAN · 探针").font(.system(size: 28, weight: .heavy))
             Text(tip).font(.system(size: 14)).foregroundColor(.orange)
+
+            Text("内核状态: \(eng.status)").font(.system(size: 12))
+
+            Button {
+                NSLog("[vkprobe] step0 注入内核")
+                tip = "⓪ 注入内核中…"
+                eng.start()
+            } label: { label("⓪ 注入内核") }
 
             Button {
                 step1()
@@ -24,6 +33,11 @@ struct VKProbeRoot: View {
                 qz_overlay_stop()
                 tip = "已停"
             } label: { label("③ 停掉") }
+
+            Button {
+                UIPasteboard.general.string = globallogger.allLogText()
+                tip = "日志已复制到剪贴板"
+            } label: { label("④ 复制日志") }
 
             ScrollView {
                 Text(tail)
