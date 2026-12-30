@@ -32,7 +32,8 @@ struct QingzhouApp: App {
 
         globallogger.capture()
 
-        if UserDefaults.standard.bool(forKey: "keepAlive") {
+        let kaOn = UserDefaults.standard.object(forKey: "keepAlive") == nil ? true : UserDefaults.standard.bool(forKey: "keepAlive")
+        if kaOn {
             toggleka()
         }
     }
