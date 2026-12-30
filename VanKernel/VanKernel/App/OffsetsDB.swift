@@ -1,6 +1,6 @@
 //
 //  OffsetsDB.swift
-//  Van-内核 v1.0.1 —— ios-offsets-db（Koekenpan333/ios-offsets-db）27.x 全量偏移表
+//  Van-内核 v1.0.2 —— ios-offsets-db（Koekenpan333/ios-offsets-db）27.x 全量偏移表
 //  包内自带 1557 份（gzip），按 machine+build 查表；支持联网更新（多来源按序回退）
 //
 
@@ -15,6 +15,23 @@ struct VKOffsetsEntry {
     let generatedAt: String
     let kernelUUID: String
     let darwin: String
+}
+
+/// gzip 解压（vk_gunzip，zlib）
+func vkGunzipData(_ d: Data) -> Data? {
+    var cap = 1 << 20
+    while cap <= (1 << 26) {
+        var out = Data(count: cap)
+        var n: Int = 0
+        let rc = out.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) -> Int32 in
+            d.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int32 in
+                vk_gunzip(src.baseAddress, src.count, dst.baseAddress, dst.count, &n)
+            }
+        }
+        if rc == 0, n > 0 { return out.prefix(n) }
+        cap <<= 1
+    }
+    return nil
 }
 
 final class VKOffsetsDB {
@@ -72,21 +89,7 @@ final class VKOffsetsDB {
         return out.isEmpty ? nil : out
     }
 
-    private func gunzip(_ d: Data) -> Data? {
-        var cap = 1 << 20
-        while cap <= (1 << 24) {
-            var out = Data(count: cap)
-            var n: Int = 0
-            let rc = out.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) -> Int32 in
-                d.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int32 in
-                    vk_gunzip(src.baseAddress, src.count, dst.baseAddress, dst.count, &n)
-                }
-            }
-            if rc == 0, n > 0 { return out.prefix(n) }
-            cap <<= 1
-        }
-        return nil
-    }
+    private func gunzip(_ d: Data) -> Data? { vkGunzipData(d) }
 
     func remoteFile(machine: String, build: String) -> URL {
         let k = Self.key(machine: machine, build: build)
