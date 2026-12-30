@@ -2675,10 +2675,11 @@ static BOOL RCDuoRunOverlay(
             memset(qzLastVis, 0, sizeof(qzLastVis));
             memset(qzLastR, 0, sizeof(qzLastR));
             gQzOvStop = 0;
-            /* 每帧让 SpringBoard 主线程跑 30ms run loop 用的秒数串 "0.030"（0x360 处，循环内不会被覆盖） */
+            /* 每帧让 SpringBoard 主线程跑 25ms run loop 用的秒数串 "0.025"（0x360 处，循环内不会被覆盖）
+             * —— 对齐 Cyanide beta-7 的 live main-loop pump 默认 25ms slice。 */
             {
                 uint64_t qzPumpStr[10] = {0};
-                memcpy(qzPumpStr, "0.030", 6);
+                memcpy(qzPumpStr, "0.025", 6);
                 arguments[0] = buffer + 0x360;
                 (void)RCDuoRemoteDispatch(signer, targetThread,
                     targetOriginalOptions, exceptionPort, pending,
@@ -2766,19 +2767,25 @@ static BOOL RCDuoRunOverlay(
                     }
                 }
                 /* 不再 usleep 把 SpringBoard 主线程一直停住：让它自己的 run loop
-                 * 跑 30ms（CFRunLoopRunInMode），SpringBoard 保持可响应。 */
+                 * 跑 25ms（CFRunLoopRunInMode），SpringBoard 保持可响应。 */
                 {
                     arguments[0] = buffer + 0x360;
-                    (void)RCDuoRemoteDispatch(signer, targetThread,
-                        targetOriginalOptions, exceptionPort, pending,
-                        pendingActive, atofFn, arguments, 1, NULL, 0,
-                        NULL, logger, error, @"pump-atof");
+                    if (!RCDuoRemoteDispatch(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, atofFn, arguments, 1, NULL, 0,
+                            NULL, logger, error, @"pump-atof")) {
+                        RCLog(logger, @"RC DUO OVERLAY pump-atof failed fr=%d", fr);
+                        break;
+                    }
                     arguments[0] = runLoopMode;
                     arguments[1] = 0;
-                    (void)RCDuoRemoteDispatch(signer, targetThread,
-                        targetOriginalOptions, exceptionPort, pending,
-                        pendingActive, runLoopFn, arguments, 2, NULL, 0,
-                        NULL, logger, error, @"pump-runloop");
+                    if (!RCDuoRemoteDispatch(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, runLoopFn, arguments, 2, NULL, 0,
+                            NULL, logger, error, @"pump-runloop")) {
+                        RCLog(logger, @"RC DUO OVERLAY pump-runloop failed fr=%d", fr);
+                        break;
+                    }
                 }
             }
         }
@@ -2794,6 +2801,7 @@ static BOOL RCDuoRunOverlay(
 }
 
 static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
+                               BOOL targetNonMain,
                                void (^progress)(NSInteger),
                                pid_t *remotePID, tx_log_block_t logger,
                                NSError **error) {
@@ -2915,14 +2923,32 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     }
     targetListHead = targetTask + o->task_threads;
     if (!RCReadPointer(targetListHead, &targetThread,
-                       &operationError, @"SpringBoard first thread") ||
-        !RCReadPointer(targetThread + o->thread_t_tro, &targetTro,
+                       &operationError, @"SpringBoard first thread")) {
+        goto cleanup;
+    }
+    uint64_t targetExpectedPrev = targetListHead;
+    if (targetNonMain) {
+        /* Cyanide beta-7 的 targetNonMain 选法：取线程表第二个线程（非主线程），
+         * 让 session 不挂主线程（该路径在 Cyanide 实测止于 post-wake trigger）。 */
+        uint64_t firstThread = targetThread;
+        uint64_t secondThread = 0;
+        if (!RCReadPointer(firstThread + o->thread_task_threads,
+                           &secondThread, &operationError,
+                           @"SpringBoard second thread") || !secondThread) {
+            if (!operationError) operationError = RCError(41,
+                @"SpringBoard has no non-main target thread");
+            goto cleanup;
+        }
+        targetThread = secondThread;
+        targetExpectedPrev = firstThread;
+    }
+    if (!RCReadPointer(targetThread + o->thread_t_tro, &targetTro,
                        &operationError, @"SpringBoard thread_ro") ||
         !RCReadPointer(targetThread + o->thread_task_threads + 8,
                        &targetPrev, &operationError,
-                       @"SpringBoard first-thread predecessor") ||
+                       @"SpringBoard target-thread predecessor") ||
         !RCRead32(targetThread + o->thread_ctid, &targetCtid,
-                  &operationError, @"SpringBoard first-thread ctid")) {
+                  &operationError, @"SpringBoard target-thread ctid")) {
         goto cleanup;
     }
     uint64_t troOwner = 0, troProc = 0, troTask = 0;
@@ -2946,7 +2972,7 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
                   @"target original machine flags") ||
         troOwner != targetThread || troProc != targetProc ||
         troTask != targetTask ||
-        targetPrev != targetListHead || targetCtid == 0) {
+        targetPrev != targetExpectedPrev || targetCtid == 0) {
         if (!operationError) operationError = RCError(41,
             @"SpringBoard head-thread snapshot did not match");
         goto cleanup;
@@ -3030,9 +3056,24 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         goto cleanup;
     }
     RCLog(logger,
-        @"RC DUO TARGET pid=%d proc=0x%016llx task=0x%016llx thread=0x%016llx tro=0x%016llx ctid=0x%x list=head-oldest",
+        @"RC DUO TARGET pid=%d proc=0x%016llx task=0x%016llx thread=0x%016llx tro=0x%016llx ctid=0x%x nonmain=%d",
         springBoardPID, targetProc, targetTask, targetThread, targetTro,
-        targetCtid);
+        targetCtid, targetNonMain ? 1 : 0);
+
+    /* ---- MTE 前置（A19/A19 Pro+）：先 kwrite thread+0x100 bit0（JOP disable），
+     * 再装异常端口 / 做 exception-port kcall。不先关 JOP 时 machine_thread_set_state
+     * 会走 PAC 校验路径（需要额外 ANE 模型加载）→ ANE MTE tag check fault → panic。
+     * 关掉后内核走 NO_PTRAUTH 状态转换（lara-f2 docs/REMOTECALL.md 第 5 步、
+     * lxreeeeeeeeenz/mte-ane-research thread-set-state-analysis）。 */
+    if (!RCDuoEnableNoPtrauthThreadState(
+            targetThread, targetOriginalMachineFlagsWord,
+            logger, &operationError)) goto cleanup;
+    targetNoPtrauthEnabled = YES;
+    RCLog(logger,
+        @"RC DUO MTE_PRE jop_disable=1 thread=0x%016llx machine_flags=0x%016llx off=0x%x",
+        targetThread,
+        targetOriginalMachineFlagsWord | (uint64_t)RCArmMachineThreadDisableUserJOP,
+        (unsigned)o->thread_machine_flags);
 
     exceptionPort = RCCreateExceptionPort(&operationError);
     if (!MACH_PORT_VALID(exceptionPort)) goto cleanup;
@@ -3126,17 +3167,6 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         goto cleanup;
     }
 
-    /* ForceQuit's session model disables cross-task pointer authentication
-     * before the first exception. On this exact arm64e.x1 kernel, both state
-     * conversion directions test thread+0x100 bit 0 and emit/accept a
-     * canonical ARM_THREAD_STATE64 with NO_PTRAUTH. That makes the original
-     * exception snapshot replayable and avoids forging a kernel-signed PC.
-     * Keep the bit for this SpringBoard thread's lifetime so another launch
-     * on the same boot can use the same proven state mode. */
-    if (!RCDuoEnableNoPtrauthThreadState(
-            targetThread, targetOriginalMachineFlagsWord,
-            logger, &operationError)) goto cleanup;
-    targetNoPtrauthEnabled = YES;
 
     // Cyanide clears MP_FATAL/MP_CORPSE before it arms any thread, so this is
     // intentionally an exact (potentially decreasing) update. Preserve the
@@ -3689,7 +3719,7 @@ cleanup:
 
 BOOL tx_duo_remote_call(void (^progress)(NSInteger),
                          tx_log_block_t logger, NSError **error) {
-    return RCRunDuoRemoteCall(YES, progress, NULL, logger, error);
+    return RCRunDuoRemoteCall(YES, NO, progress, NULL, logger, error);
 }
 
 BOOL tx_duo_getpid(pid_t *remotePID,
@@ -3699,5 +3729,20 @@ BOOL tx_duo_getpid(pid_t *remotePID,
         return NO;
     }
     *remotePID = -1;
-    return RCRunDuoRemoteCall(NO, nil, remotePID, logger, error);
+    return RCRunDuoRemoteCall(NO, NO, nil, remotePID, logger, error);
+}
+
+BOOL tx_duo_remote_call_nonmain(void (^progress)(NSInteger),
+                         tx_log_block_t logger, NSError **error) {
+    return RCRunDuoRemoteCall(YES, YES, progress, NULL, logger, error);
+}
+
+BOOL tx_duo_getpid_nonmain(pid_t *remotePID,
+                    tx_log_block_t logger, NSError **error) {
+    if (!remotePID) {
+        if (error) *error = RCError(2, @"getpid test requires an output PID");
+        return NO;
+    }
+    *remotePID = -1;
+    return RCRunDuoRemoteCall(NO, YES, nil, remotePID, logger, error);
 }
