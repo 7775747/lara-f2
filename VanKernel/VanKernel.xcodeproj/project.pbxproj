@@ -1,0 +1,426 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A30000000000000000000000 /* f2leak_tpl.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000000 /* f2leak_tpl.hwx */; };
+		A30000000000000000000001 /* f2leak_tpl_h13.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* f2leak_tpl_h13.hwx */; };
+		A30000000000000000000002 /* f2leak_tpl_h14.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* f2leak_tpl_h14.hwx */; };
+		A30000000000000000000003 /* f2leak_tpl_h15.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* f2leak_tpl_h15.hwx */; };
+		A30000000000000000000004 /* f2leak_tpl_h16.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* f2leak_tpl_h16.hwx */; };
+		A30000000000000000000005 /* f2leak_tpl_h18.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* f2leak_tpl_h18.hwx */; };
+		A30000000000000000000006 /* leak23.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* leak23.hwx */; };
+		A30000000000000000000007 /* leak23_h13.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* leak23_h13.hwx */; };
+		A30000000000000000000008 /* leak23_h14.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* leak23_h14.hwx */; };
+		A30000000000000000000009 /* leak23_h15.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* leak23_h15.hwx */; };
+		A3000000000000000000000A /* leak23_h16.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* leak23_h16.hwx */; };
+		A3000000000000000000000B /* leak23_h18.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* leak23_h18.hwx */; };
+		A3000000000000000000000C /* read_h12_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* read_h12_template.hwx */; };
+		A3000000000000000000000D /* read_h13_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* read_h13_template.hwx */; };
+		A3000000000000000000000E /* read_s10_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* read_s10_template.hwx */; };
+		A3000000000000000000000F /* read_s4_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* read_s4_template.hwx */; };
+		A30000000000000000000010 /* read_s5_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* read_s5_template.hwx */; };
+		A30000000000000000000011 /* read_s6_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* read_s6_template.hwx */; };
+		A30000000000000000000012 /* read_s9_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* read_s9_template.hwx */; };
+		A30000000000000000000013 /* read_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* read_template.hwx */; };
+		A30000000000000000000014 /* write_exact6_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* write_exact6_template.hwx */; };
+		A30000000000000000000015 /* write_max_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* write_max_template.hwx */; };
+		A30000000000000000000016 /* zero_h12_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* zero_h12_template.hwx */; };
+		A30000000000000000000017 /* zero_h18_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* zero_h18_template.hwx */; };
+		A30000000000000000000018 /* zero_s10_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* zero_s10_template.hwx */; };
+		A30000000000000000000019 /* zero_s4_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* zero_s4_template.hwx */; };
+		A3000000000000000000001A /* zero_s5_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001A /* zero_s5_template.hwx */; };
+		A3000000000000000000001B /* zero_s6_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001B /* zero_s6_template.hwx */; };
+		A3000000000000000000001C /* zero_s9_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001C /* zero_s9_template.hwx */; };
+		A3000000000000000000001D /* zero_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001D /* zero_template.hwx */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000007 /* VanKernel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VanKernel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000000 /* f2leak_tpl.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "f2leak_tpl.hwx"; path = "../lara/kexploit/f2leak_tpl.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000001 /* f2leak_tpl_h13.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "f2leak_tpl_h13.hwx"; path = "../lara/kexploit/f2leak_tpl_h13.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000002 /* f2leak_tpl_h14.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "f2leak_tpl_h14.hwx"; path = "../lara/kexploit/f2leak_tpl_h14.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000003 /* f2leak_tpl_h15.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "f2leak_tpl_h15.hwx"; path = "../lara/kexploit/f2leak_tpl_h15.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000004 /* f2leak_tpl_h16.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "f2leak_tpl_h16.hwx"; path = "../lara/kexploit/f2leak_tpl_h16.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000005 /* f2leak_tpl_h18.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "f2leak_tpl_h18.hwx"; path = "../lara/kexploit/f2leak_tpl_h18.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000006 /* leak23.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "leak23.hwx"; path = "../lara/kexploit/leak23.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000007 /* leak23_h13.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "leak23_h13.hwx"; path = "../lara/kexploit/leak23_h13.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000008 /* leak23_h14.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "leak23_h14.hwx"; path = "../lara/kexploit/leak23_h14.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000009 /* leak23_h15.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "leak23_h15.hwx"; path = "../lara/kexploit/leak23_h15.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000A /* leak23_h16.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "leak23_h16.hwx"; path = "../lara/kexploit/leak23_h16.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000B /* leak23_h18.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "leak23_h18.hwx"; path = "../lara/kexploit/leak23_h18.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000C /* read_h12_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_h12_template.hwx"; path = "../lara/kexploit/terminus_templates/read_h12_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000D /* read_h13_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_h13_template.hwx"; path = "../lara/kexploit/terminus_templates/read_h13_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000E /* read_s10_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_s10_template.hwx"; path = "../lara/kexploit/terminus_templates/read_s10_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000F /* read_s4_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_s4_template.hwx"; path = "../lara/kexploit/terminus_templates/read_s4_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000010 /* read_s5_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_s5_template.hwx"; path = "../lara/kexploit/terminus_templates/read_s5_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000011 /* read_s6_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_s6_template.hwx"; path = "../lara/kexploit/terminus_templates/read_s6_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000012 /* read_s9_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_s9_template.hwx"; path = "../lara/kexploit/terminus_templates/read_s9_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000013 /* read_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "read_template.hwx"; path = "../lara/kexploit/terminus_templates/read_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000014 /* write_exact6_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "write_exact6_template.hwx"; path = "../lara/kexploit/terminus_templates/write_exact6_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000015 /* write_max_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "write_max_template.hwx"; path = "../lara/kexploit/terminus_templates/write_max_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000016 /* zero_h12_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_h12_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_h12_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000017 /* zero_h18_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_h18_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_h18_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000018 /* zero_s10_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_s10_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_s10_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000019 /* zero_s4_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_s4_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_s4_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000001A /* zero_s5_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_s5_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_s5_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000001B /* zero_s6_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_s6_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_s6_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000001C /* zero_s9_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_s9_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_s9_template.hwx"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000001D /* zero_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "zero_template.hwx"; path = "../lara/kexploit/terminus_templates/zero_template.hwx"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A10000000000000000000005 /* Exceptions for "VanKernel" folder in "VanKernel" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000006 /* VanKernel */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A10000000000000000000004 /* VanKernel */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000005 /* Exceptions for "VanKernel" folder in "VanKernel" target */,
+			);
+			path = VanKernel;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000004 /* VanKernel */,
+				A10000000000000000000003 /* KernelResources */,
+				A10000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000007 /* VanKernel.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 /* KernelResources */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000000 /* f2leak_tpl.hwx */,
+				A20000000000000000000001 /* f2leak_tpl_h13.hwx */,
+				A20000000000000000000002 /* f2leak_tpl_h14.hwx */,
+				A20000000000000000000003 /* f2leak_tpl_h15.hwx */,
+				A20000000000000000000004 /* f2leak_tpl_h16.hwx */,
+				A20000000000000000000005 /* f2leak_tpl_h18.hwx */,
+				A20000000000000000000006 /* leak23.hwx */,
+				A20000000000000000000007 /* leak23_h13.hwx */,
+				A20000000000000000000008 /* leak23_h14.hwx */,
+				A20000000000000000000009 /* leak23_h15.hwx */,
+				A2000000000000000000000A /* leak23_h16.hwx */,
+				A2000000000000000000000B /* leak23_h18.hwx */,
+				A2000000000000000000000C /* read_h12_template.hwx */,
+				A2000000000000000000000D /* read_h13_template.hwx */,
+				A2000000000000000000000E /* read_s10_template.hwx */,
+				A2000000000000000000000F /* read_s4_template.hwx */,
+				A20000000000000000000010 /* read_s5_template.hwx */,
+				A20000000000000000000011 /* read_s6_template.hwx */,
+				A20000000000000000000012 /* read_s9_template.hwx */,
+				A20000000000000000000013 /* read_template.hwx */,
+				A20000000000000000000014 /* write_exact6_template.hwx */,
+				A20000000000000000000015 /* write_max_template.hwx */,
+				A20000000000000000000016 /* zero_h12_template.hwx */,
+				A20000000000000000000017 /* zero_h18_template.hwx */,
+				A20000000000000000000018 /* zero_s10_template.hwx */,
+				A20000000000000000000019 /* zero_s4_template.hwx */,
+				A2000000000000000000001A /* zero_s5_template.hwx */,
+				A2000000000000000000001B /* zero_s6_template.hwx */,
+				A2000000000000000000001C /* zero_s9_template.hwx */,
+				A2000000000000000000001D /* zero_template.hwx */,
+			);
+			name = KernelResources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000006 /* VanKernel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000000F /* Build configuration list for PBXNativeTarget "VanKernel" */;
+			buildPhases = (
+				A10000000000000000000008 /* Sources */,
+				A10000000000000000000009 /* Frameworks */,
+				A1000000000000000000000B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000004 /* VanKernel */,
+			);
+			name = VanKernel;
+			packageProductDependencies = (
+			);
+			productName = VanKernel;
+			productReference = A10000000000000000000007 /* VanKernel.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1000000000000000000000A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					A10000000000000000000006 = {
+						CreatedOnToolsVersion = 26.0.1;
+					};
+				};
+			};
+			buildConfigurationList = A1000000000000000000000C /* Build configuration list for PBXProject "VanKernel" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A10000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000006 /* VanKernel */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1000000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A30000000000000000000000 /* f2leak_tpl.hwx in Resources */,
+				A30000000000000000000001 /* f2leak_tpl_h13.hwx in Resources */,
+				A30000000000000000000002 /* f2leak_tpl_h14.hwx in Resources */,
+				A30000000000000000000003 /* f2leak_tpl_h15.hwx in Resources */,
+				A30000000000000000000004 /* f2leak_tpl_h16.hwx in Resources */,
+				A30000000000000000000005 /* f2leak_tpl_h18.hwx in Resources */,
+				A30000000000000000000006 /* leak23.hwx in Resources */,
+				A30000000000000000000007 /* leak23_h13.hwx in Resources */,
+				A30000000000000000000008 /* leak23_h14.hwx in Resources */,
+				A30000000000000000000009 /* leak23_h15.hwx in Resources */,
+				A3000000000000000000000A /* leak23_h16.hwx in Resources */,
+				A3000000000000000000000B /* leak23_h18.hwx in Resources */,
+				A3000000000000000000000C /* read_h12_template.hwx in Resources */,
+				A3000000000000000000000D /* read_h13_template.hwx in Resources */,
+				A3000000000000000000000E /* read_s10_template.hwx in Resources */,
+				A3000000000000000000000F /* read_s4_template.hwx in Resources */,
+				A30000000000000000000010 /* read_s5_template.hwx in Resources */,
+				A30000000000000000000011 /* read_s6_template.hwx in Resources */,
+				A30000000000000000000012 /* read_s9_template.hwx in Resources */,
+				A30000000000000000000013 /* read_template.hwx in Resources */,
+				A30000000000000000000014 /* write_exact6_template.hwx in Resources */,
+				A30000000000000000000015 /* write_max_template.hwx in Resources */,
+				A30000000000000000000016 /* zero_h12_template.hwx in Resources */,
+				A30000000000000000000017 /* zero_h18_template.hwx in Resources */,
+				A30000000000000000000018 /* zero_s10_template.hwx in Resources */,
+				A30000000000000000000019 /* zero_s4_template.hwx in Resources */,
+				A3000000000000000000001A /* zero_s5_template.hwx in Resources */,
+				A3000000000000000000001B /* zero_s6_template.hwx in Resources */,
+				A3000000000000000000001C /* zero_s9_template.hwx in Resources */,
+				A3000000000000000000001D /* zero_template.hwx in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A1000000000000000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64e;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A1000000000000000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64e;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A10000000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/VanKernel/Bridge",
+					"$(SRCROOT)/VanKernel/Kernel",
+				);
+				INFOPLIST_FILE = VanKernel/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					"IOKit",
+					"-lcompression",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.van.kernel;
+				PRODUCT_NAME = VanKernel;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "VanKernel/Bridge/VanKernel-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/VanKernel/Bridge",
+					"$(SRCROOT)/VanKernel/Kernel",
+				);
+				INFOPLIST_FILE = VanKernel/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					"IOKit",
+					"-lcompression",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.van.kernel;
+				PRODUCT_NAME = VanKernel;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "VanKernel/Bridge/VanKernel-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1000000000000000000000C /* Build configuration list for PBXProject "VanKernel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000000D /* Debug */,
+				A1000000000000000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000F /* Build configuration list for PBXNativeTarget "VanKernel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000010 /* Debug */,
+				A10000000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A1000000000000000000000A /* Project object */;
+}
