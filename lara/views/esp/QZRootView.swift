@@ -945,8 +945,12 @@ struct QZDiagPage: View {
             VKCard(title: "工具") {
                 VStack(spacing: 10) {
                     diagButton("启动悬浮窗（Terminus Demo）") {
-                        let r = qz_term_overlay_run()
-                        tip = r == 0 ? "悬浮窗已启动 ✓（那张小图出来就是成功）" : (r == -12 ? "悬浮窗失败：先重启手机再点一次" : "悬浮窗失败（\(r)）")
+                        DispatchQueue.global().async {
+                            let r = qz_term_overlay_run()
+                            DispatchQueue.main.async {
+                                tip = r == 0 ? "悬浮窗已启动 ✓" : (r == -12 ? "悬浮窗失败：先重启手机再点一次" : "悬浮窗失败（\(r)）")
+                            }
+                        }
                     }
                     diagButton("复制日志") {
                         UIPasteboard.general.string = globallogger.allLogText()
@@ -1368,6 +1372,12 @@ final class QZCheatEngine: ObservableObject {
                                enemy: b.enemy != 0, isSelf: b.is_self != 0, team: b.team))
         }
         boxes.sort { $0.dist < $1.dist }
+        let ovN = min(boxes.count, 32)
+        qz_set_ov_count(Int32(ovN))
+        for i in 0..<ovN {
+            let r = boxes[i].rect
+            qz_set_ov_rect(Int32(i), Float(r.origin.x), Float(r.origin.y), Float(r.size.width), Float(r.size.height))
+        }
         var dirBuf = [qz_dir_t](repeating: qz_dir_t(), count: 32)
         let dn = max(0, Int(qz_last_dirs(&dirBuf, 32)))
         var dirs: [QZDir] = []
