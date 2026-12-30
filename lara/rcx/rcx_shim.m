@@ -65,7 +65,7 @@ int tx_pid_hash_descriptor(uint64_t *address) {
 int tx_remotecall_stack_layout(KRWRemoteCallStackLayout *layout) {
     if (!layout) return KRWStatusInvalidArgument;
     memset(layout, 0, sizeof(*layout));
-    layout->lockReturn = 0xfffffe000abe5564ULL + kslide();
+    layout->lockReturn = 1;   // 不用写死的返回地址：让 rc_find_spilled_tro 走「栈上找 dummy TRO 值」的现场量路径
     layout->spillFromFP = -0x48;
     layout->threadMutexOffset = off_thread_mutex_lck_mtx_data;
     layout->threadCtidOffset = off_thread_ctid;
