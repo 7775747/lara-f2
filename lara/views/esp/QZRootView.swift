@@ -46,7 +46,7 @@ struct QZRootView: View {
             case .preview:
                 QZSubPage(title: "绘制预览", page: $page) { QZPreview(eng: eng) }
             case .diag:
-                QZSubPage(title: "设置 · 状态", page: $page) { QZDiagPage(eng: eng) }
+                QZSubPage(title: "设置 · 状态", page: $page) { QZDiagPage(eng: eng, page: $page) }
             }
         }
         .onChange(of: mgr.dsready) { ok in
