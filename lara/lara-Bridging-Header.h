@@ -27,6 +27,8 @@
 #import "rcx_cy/rc_cy_glue.h"
 #import "rcx_cy/qz_overlay_js.h"
 int qz_term_overlay_run(void);
+int qz_duo_selfcheck(void);
+int qz_target_layout_check(void);
 int qz_sb_probe(void);
 int qz_sb_lv_off(void);
 void krw_pmap_probe(void);
