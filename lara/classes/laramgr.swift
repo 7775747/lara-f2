@@ -1125,6 +1125,7 @@ final class laramgr: ObservableObject {
     #if !DISABLE_REMOTECALL
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
         guard dsready, !rcready, !lifecycleTeardownInFlight, !rcrunning else {
+            print("[rcinit] guard blocked ds=\(dsready) rc=\(rcready) td=\(lifecycleTeardownInFlight) run=\(rcrunning)")
             completion?(false)
             return
         }
