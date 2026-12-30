@@ -5,3 +5,4 @@
 
 #import <Foundation/Foundation.h>
 #import "vk_bridge.h"
+#import "vk_autooffset.h"
