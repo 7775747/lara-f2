@@ -135,7 +135,6 @@ struct QZHomePage: View {
 
                 HStack(spacing: 10) {
                     Button {
-                        if eng.phase == .idle { eng.start() }
                         _ = launch_app("com.tencent.tmgp.pubgmhd")
                     } label: {
                         Text("打开游戏").font(.system(size: 16, weight: .bold)).foregroundColor(.black)
@@ -143,8 +142,11 @@ struct QZHomePage: View {
                             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white))
                     }
                     .buttonStyle(.plain)
-                    Button { eng.stop() } label: {
-                        Text("关闭绘制").font(.system(size: 16, weight: .bold)).foregroundColor(.black)
+                    Button {
+                        if eng.phase == .idle { eng.start() } else { eng.stop() }
+                    } label: {
+                        Text(eng.phase == .idle ? "开启绘制" : (eng.phase == .injecting ? "注入中…" : "关闭绘制"))
+                            .font(.system(size: 16, weight: .bold)).foregroundColor(.black)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white))
                     }
