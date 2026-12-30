@@ -1124,6 +1124,13 @@ final class laramgr: ObservableObject {
     
     #if !DISABLE_REMOTECALL
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
+        // 6.9.69 实测：24A446 上 rcinit(TaskRop SpringBoard 会话) 点下去立刻重启 → 硬禁用，改走 Duo 路径
+        if process == "SpringBoard" {
+            logmsg("rcinit(SpringBoard) 已禁用：24A446 上会重启（改走 Duo 路径）")
+            print("[rcinit] BLOCKED: SpringBoard rcinit 已禁用（24A446 会重启）")
+            completion?(false)
+            return
+        }
         guard dsready, !rcready, !lifecycleTeardownInFlight, !rcrunning else {
             print("[rcinit] guard blocked ds=\(dsready) rc=\(rcready) td=\(lifecycleTeardownInFlight) run=\(rcrunning)")
             completion?(false)
