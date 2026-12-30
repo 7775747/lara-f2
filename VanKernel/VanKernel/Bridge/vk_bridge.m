@@ -16,6 +16,11 @@
 #include "vk_bridge.h"
 
 static char gVkStatus[256] = "idle";
+static int gVkLastRc = 0;
+static char gVkLastStep[64] = "-";
+
+int vk_last_rc(void) { return gVkLastRc; }
+const char *vk_last_step(void) { return gVkLastStep; }
 
 static void vk_on_progress(double progress, const char *status) {
     (void)progress;
@@ -60,8 +65,12 @@ int vk_kernel_start(void) {
     int r = -1;
     for (int attempt = 1; attempt <= 3; ++attempt) {
         r = krw_init();
+        snprintf(gVkLastStep, sizeof(gVkLastStep), "krw_init[%d]", attempt);
+        gVkLastRc = r;
+        printf("[vk][step] krw_init attempt=%d rc=%d\n", attempt, r);
+        fflush(stdout);
         if (r == 0) break;
-        if (r == -12 || r == -13 || r == -14 || r == -15 || r == -2 || r == -3 || r == -6) break;
+        // 失败清理后重试（不用重启）：释放 transport / 回滚队列再重试
         krw_fini();
         usleep(1000000);
     }
@@ -98,16 +107,44 @@ int vk_carrier_active(void) { return krw_stable_carrier_active(); }
 
 uint64_t vk_kread64(uint64_t addr) {
     uint64_t v = 0;
-    kread64(addr, &v);
+    int rc = kread64(addr, &v);
+    gVkLastRc = rc;
+    snprintf(gVkLastStep, sizeof(gVkLastStep), "kread64");
     return v;
 }
 
 int vk_kwrite64(uint64_t addr, uint64_t val) {
-    return kwrite64(addr, val);
+    int rc = kwrite64(addr, val);
+    gVkLastRc = rc;
+    snprintf(gVkLastStep, sizeof(gVkLastStep), "kwrite64");
+    return rc;
 }
 
 int vk_kread64_checked(uint64_t addr, uint64_t *out) {
-    return kread64(addr, out);
+    int rc = kread64(addr, out);
+    gVkLastRc = rc;
+    snprintf(gVkLastStep, sizeof(gVkLastStep), "kread64");
+    return rc;
+}
+
+int vk_kread64_consistent(uint64_t addr, uint64_t *out) {
+    uint64_t prev = 0;
+    int have = 0;
+    for (int i = 0; i < 8; ++i) {
+        uint64_t v = 0;
+        int rc = kread64(addr, &v);
+        gVkLastRc = rc;
+        snprintf(gVkLastStep, sizeof(gVkLastStep), "kread64_consistent[%d]", i);
+        if (rc == 0) {
+            if (have && v == prev) { if (out) *out = v; return 0; }
+            prev = v;
+            have = 1;
+        } else {
+            have = 0;
+        }
+        usleep(2000);
+    }
+    return -1;
 }
 
 int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *outLen) {
