@@ -944,6 +944,10 @@ struct QZDiagPage: View {
             }
             VKCard(title: "工具") {
                 VStack(spacing: 10) {
+                    diagButton("启动悬浮窗（Terminus Demo）") {
+                        let r = qz_term_overlay_run()
+                        tip = r == 0 ? "悬浮窗已发出 ✓" : "悬浮窗失败（\(r)）"
+                    }
                     diagButton("复制日志") {
                         UIPasteboard.general.string = globallogger.allLogText()
                         tip = "日志已复制到剪贴板"
