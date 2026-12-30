@@ -26,6 +26,7 @@ final class VKKernelModel: ObservableObject {
     @Published var rcLine = ""
     @Published var rcOK = false
     @Published var autoLine = ""
+    @Published var cacheLine = ""
     @Published var remoteLine = ""
     @Published var refreshing = false
     @Published var skipIds: [String] = []
@@ -100,6 +101,7 @@ final class VKKernelModel: ObservableObject {
             offsetsOK = false
             offsetsLine = "ios-offsets-db 未收录 \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build) → 不支持"
         }
+        loadLastGoodCache()
         if let rc = VKRemoteCallProfiles.shared.match(machine: VKDeviceCatalog.machine, build: VKDeviceCatalog.build) {
             rcOK = true
             rcLine = String(format: "RemoteCall 表：v%@ \(rc.build) · \(rc.offsets.count) 条 · va %d-bit tag_mask 0x%llx（内置 %d 份）",
@@ -184,7 +186,8 @@ final class VKKernelModel: ObservableObject {
                     return
                 }
                 if rc != 0 {
-                    self.tip = "内核开启失败：rc=\(rc) \(st)"
+                    let step = String(cString: vk_last_step())
+                    self.tip = "内核开启失败：rc=\(rc)（真实 rc=\(vk_last_rc()) step=\(step)）\(st)"
                     return
                 }
                 self.runChecks()
@@ -197,9 +200,10 @@ final class VKKernelModel: ObservableObject {
         var list: [VKCheckItem] = []
         let kbase = vk_kernel_base()
 
-        // 1) kread 魔数
-        let magic = vk_kread64(kbase)
-        let magicOK = (magic == 0x0100000cfeedfacf)
+        // 1) kread 魔数（双读一致重试：同一地址连读两次相同才接受，最多 8 次）
+        var magic: UInt64 = 0
+        let magicRC = vk_kread64_consistent(kbase, &magic)
+        let magicOK = (magicRC == 0) && (magic == 0x0100000cfeedfacf)
         list.append(VKCheckItem(id: "kread", title: "kread 魔数", ok: magicOK,
             detail: String(format: "0x%llx → 0x%llx（期望 0x100000cfeedfacf）", kbase, magic)))
 
@@ -235,5 +239,39 @@ final class VKKernelModel: ObservableObject {
         checks = list
         ready = list.allSatisfy { $0.ok }
         tip = ready ? "内核已就绪 · 4/4 全绿" : "内核自检未全绿：看 ❌ 项"
+        if ready { saveLastGoodCache() }
+    }
+}
+
+// MARK: - 上次成功缓存（plist / UserDefaults，校验过再用）
+
+extension VKKernelModel {
+    private var cacheKey: String { "vk.cache.lastgood" }
+
+    func loadLastGoodCache() {
+        guard let d = UserDefaults.standard.dictionary(forKey: cacheKey),
+              let b = d["build"] as? String, b == VKDeviceCatalog.build,
+              let slide = (d["slide"] as? NSNumber)?.uint64Value,
+              let base = (d["base"] as? NSNumber)?.uint64Value,
+              let sb = (d["static"] as? NSNumber)?.uint64Value, sb != 0, slide != 0,
+              (slide & 0x3fff) == 0, base == ((sb &- 0x8000) &+ slide) else {
+            cacheLine = ""
+            return
+        }
+        let ts = (d["at"] as? Double) ?? 0
+        let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"
+        cacheLine = String(format: "缓存：上次成功 slide=0x%llx base=0x%llx（已校验 %@）",
+                           slide, base, f.string(from: Date(timeIntervalSince1970: ts)))
+    }
+
+    func saveLastGoodCache() {
+        let d: [String: Any] = ["machine": VKDeviceCatalog.machine,
+                                "build": VKDeviceCatalog.build,
+                                "slide": vk_kernel_slide(),
+                                "base": vk_kernel_base(),
+                                "static": vk_static_kernel_base(),
+                                "at": Date().timeIntervalSince1970]
+        UserDefaults.standard.set(d, forKey: cacheKey)
+        loadLastGoodCache()
     }
 }
