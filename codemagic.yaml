@@ -51,6 +51,7 @@ workflows:
         script: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
           echo "APP=$APP"
+          ls -l lara/box.dylib && cp lara/box.dylib "$APP/" && ls -l "$APP/box.dylib"
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry QingzhouCheat.ipa Payload
           ls -l QingzhouCheat.ipa
