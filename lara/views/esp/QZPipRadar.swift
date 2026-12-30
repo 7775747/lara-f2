@@ -19,7 +19,7 @@ final class QZPipRadar: NSObject, AVPictureInPictureControllerDelegate,
         let l = AVSampleBufferDisplayLayer()
         l.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
         l.videoGravity = .resizeAspect
-        view.addSubview(l)
+        view.layer.addSublayer(l)
         layer = l
         host = view
         do {
