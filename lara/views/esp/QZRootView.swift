@@ -147,6 +147,7 @@ final class QZCheatEngine: ObservableObject {
     private var lastRects: [Float] = []
     private var boxBuf = [qz_box_t](repeating: qz_box_t(), count: 32)
     private var lastUI: TimeInterval = 0
+    private var lastMatchLog: TimeInterval = 0
 
     // MARK: 控制（主线程调用）
 
@@ -384,6 +385,10 @@ final class QZCheatEngine: ObservableObject {
         boxes.sort { $0.dist < $1.dist }
         // 对局识别：屏内有除自己以外的人 → 在对局里；只有自己/没人 → 大厅/结算
         let inMatch = boxes.contains { !$0.isSelf }
+        if inMatch && now - lastMatchLog > 1.0 {
+            lastMatchLog = now
+            print("[tick] inMatch n=\(n) cnt=\(boxes.count)")
+        }
         if now - lastUI >= 0.066 {
         lastUI = now
         DispatchQueue.main.async {
@@ -531,6 +536,7 @@ final class QZCheatEngine: ObservableObject {
                 }
             } else if !m.rcrunning {
                 self.detail = "正在连 SpringBoard（RemoteCall）…"
+                print("[ov] rcinit call ds=\(m.dsready) rc=\(m.rcready) run=\(m.rcrunning)")
                 m.rcinit(process: "SpringBoard") { ok in
                     if ok { self.lastOverlayTry = 0 } else {
                         DispatchQueue.main.async { self.detail = "RemoteCall 初始化失败（见日志）" }
