@@ -401,8 +401,12 @@ extension QZRegistry {
         register(QZFeature(id: "remotecall",
             title: "SpringBoard 远程会话（Duo / Terminus Demo 路径）",
             candidates: [
+            QZCandidate(id: "remotecall.duo_nonmain",
+                title: "Duo 非主线程（targetNonMain 第二个线程）",
+                selfcheck: { .fail("Cyanide beta-7 注释 + krw-tweak-poc 实测：非主线程路径止于 post-wake trigger，已禁用；自动走 B（主线程 + live main-loop pump）") },
+                run: { false }),
             QZCandidate(id: "remotecall.duo",
-                title: "Duo：tx_duo_getpid（6.9.42–44 已验证）",
+                title: "Duo：tx_duo_getpid（主线程 + live pump，6.9.42–44 已验证）",
                 selfcheck: {
                     if !ds_is_ready() { return .fail("内核未就绪") }
                     let v = QZDuoProbe.shared.verdict
