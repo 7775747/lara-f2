@@ -93,3 +93,119 @@ uint64_t VM_MIN_KERNEL_ADDRESS = 0;
 uint64_t VM_MAX_KERNEL_ADDRESS = 0;
 uint64_t pac_mask = 0;
 
+
+// ---- 名称表：按名字设置/读取偏移（ios-offsets-db 应用用） ----
+#include <string.h>
+
+typedef struct { const char *name; uint32_t *ptr; } vk_off_slot;
+static const vk_off_slot kVkOffSlots[] = {
+    { "off_inpcb_inp_list_le_next", &off_inpcb_inp_list_le_next },
+    { "off_inpcb_inp_pcbinfo", &off_inpcb_inp_pcbinfo },
+    { "off_inpcb_inp_socket", &off_inpcb_inp_socket },
+    { "off_inpcbinfo_ipi_zone", &off_inpcbinfo_ipi_zone },
+    { "off_inpcb_inp_depend6_inp6_icmp6filt", &off_inpcb_inp_depend6_inp6_icmp6filt },
+    { "off_inpcb_inp_depend6_inp6_chksum", &off_inpcb_inp_depend6_inp6_chksum },
+    { "off_socket_so_usecount", &off_socket_so_usecount },
+    { "off_socket_so_proto", &off_socket_so_proto },
+    { "off_socket_so_background_thread", &off_socket_so_background_thread },
+    { "off_protosw_pr_input", &off_protosw_pr_input },
+    { "off_kalloc_type_view_kt_zv_zv_name", &off_kalloc_type_view_kt_zv_zv_name },
+    { "off_thread_t_tro", &off_thread_t_tro },
+    { "off_thread_ro_tro_proc", &off_thread_ro_tro_proc },
+    { "off_thread_ro_tro_task", &off_thread_ro_tro_task },
+    { "off_thread_machine_upcb", &off_thread_machine_upcb },
+    { "off_thread_machine_contextdata", &off_thread_machine_contextdata },
+    { "off_thread_ctid", &off_thread_ctid },
+    { "off_thread_options", &off_thread_options },
+    { "off_thread_mutex_lck_mtx_data", &off_thread_mutex_lck_mtx_data },
+    { "off_thread_machine_kstackptr", &off_thread_machine_kstackptr },
+    { "off_thread_guard_exc_info_code", &off_thread_guard_exc_info_code },
+    { "off_thread_mach_exc_info_code", &off_thread_mach_exc_info_code },
+    { "off_thread_mach_exc_info_os_reason", &off_thread_mach_exc_info_os_reason },
+    { "off_thread_mach_exc_info_exception_type", &off_thread_mach_exc_info_exception_type },
+    { "off_thread_ast", &off_thread_ast },
+    { "off_thread_task_threads_next", &off_thread_task_threads_next },
+    { "off_thread_machine_jop_pid", &off_thread_machine_jop_pid },
+    { "off_thread_machine_rop_pid", &off_thread_machine_rop_pid },
+    { "off_proc_p_list_le_next", &off_proc_p_list_le_next },
+    { "off_proc_p_list_le_prev", &off_proc_p_list_le_prev },
+    { "off_proc_p_proc_ro", &off_proc_p_proc_ro },
+    { "off_proc_p_pid", &off_proc_p_pid },
+    { "off_proc_p_fd", &off_proc_p_fd },
+    { "off_proc_p_flag", &off_proc_p_flag },
+    { "off_proc_p_textvp", &off_proc_p_textvp },
+    { "off_proc_p_name", &off_proc_p_name },
+    { "off_proc_ro_pr_task", &off_proc_ro_pr_task },
+    { "off_proc_ro_p_ucred", &off_proc_ro_p_ucred },
+    { "off_ucred_cr_label", &off_ucred_cr_label },
+    { "off_task_itk_space", &off_task_itk_space },
+    { "off_task_threads_next", &off_task_threads_next },
+    { "off_task_task_exc_guard", &off_task_task_exc_guard },
+    { "off_task_map", &off_task_map },
+    { "off_filedesc_fd_ofiles", &off_filedesc_fd_ofiles },
+    { "off_filedesc_fd_cdir", &off_filedesc_fd_cdir },
+    { "off_fileproc_fp_glob", &off_fileproc_fp_glob },
+    { "off_fileglob_fg_data", &off_fileglob_fg_data },
+    { "off_fileglob_fg_flag", &off_fileglob_fg_flag },
+    { "off_vnode_v_ncchildren_tqh_first", &off_vnode_v_ncchildren_tqh_first },
+    { "off_vnode_v_nclinks_lh_first", &off_vnode_v_nclinks_lh_first },
+    { "off_vnode_v_parent", &off_vnode_v_parent },
+    { "off_vnode_v_data", &off_vnode_v_data },
+    { "off_vnode_v_name", &off_vnode_v_name },
+    { "off_vnode_v_usecount", &off_vnode_v_usecount },
+    { "off_vnode_v_iocount", &off_vnode_v_iocount },
+    { "off_vnode_v_writecount", &off_vnode_v_writecount },
+    { "off_vnode_v_flag", &off_vnode_v_flag },
+    { "off_vnode_v_mount", &off_vnode_v_mount },
+    { "off_mount_mnt_flag", &off_mount_mnt_flag },
+    { "off_namecache_nc_vp", &off_namecache_nc_vp },
+    { "off_namecache_nc_child_tqe_next", &off_namecache_nc_child_tqe_next },
+    { "off_namecache_nc_name", &off_namecache_nc_name },
+    { "off_namecache_nc_dvp", &off_namecache_nc_dvp },
+    { "off_arm_saved_state64_lr", &off_arm_saved_state64_lr },
+    { "off_arm_saved_state64_pc", &off_arm_saved_state64_pc },
+    { "off_arm_saved_state_uss_ss_64", &off_arm_saved_state_uss_ss_64 },
+    { "off_ipc_space_is_table", &off_ipc_space_is_table },
+    { "off_ipc_entry_ie_object", &off_ipc_entry_ie_object },
+    { "off_ipc_port_ip_kobject", &off_ipc_port_ip_kobject },
+    { "off_arm_kernel_saved_state_sp", &off_arm_kernel_saved_state_sp },
+    { "off_vm_map_hdr", &off_vm_map_hdr },
+    { "off_vm_map_header_nentries", &off_vm_map_header_nentries },
+    { "off_vm_map_entry_links_next", &off_vm_map_entry_links_next },
+    { "off_vm_map_entry_vme_object_or_delta", &off_vm_map_entry_vme_object_or_delta },
+    { "off_vm_map_entry_vme_alias", &off_vm_map_entry_vme_alias },
+    { "off_vm_map_header_links_next", &off_vm_map_header_links_next },
+    { "off_vm_object_vo_un1_vou_size", &off_vm_object_vo_un1_vou_size },
+    { "off_vm_object_ref_count", &off_vm_object_ref_count },
+    { "off_vm_named_entry_backing_copy", &off_vm_named_entry_backing_copy },
+    { "off_vm_named_entry_size", &off_vm_named_entry_size },
+    { "off_label_l_perpolicy_amfi", &off_label_l_perpolicy_amfi },
+    { "off_label_l_perpolicy_sandbox", &off_label_l_perpolicy_sandbox },
+    { "sizeof_ipc_entry", &sizeof_ipc_entry },
+    { "smr_base", &smr_base },
+    { "t1sz_boot", &t1sz_boot },
+    { "VM_MIN_KERNEL_ADDRESS", &VM_MIN_KERNEL_ADDRESS },
+    { "VM_MAX_KERNEL_ADDRESS", &VM_MAX_KERNEL_ADDRESS },
+    { "pac_mask", &pac_mask },
+};
+
+int vk_offset_set(const char *name, uint64_t value, uint32_t *outOld) {
+    if (!name) return 0;
+    for (size_t i = 0; i < sizeof(kVkOffSlots)/sizeof(kVkOffSlots[0]); ++i) {
+        if (strcmp(kVkOffSlots[i].name, name) == 0) {
+            if (outOld) *outOld = *kVkOffSlots[i].ptr;
+            *kVkOffSlots[i].ptr = (uint32_t)value;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+uint32_t vk_offset_get(const char *name) {
+    if (!name) return 0;
+    for (size_t i = 0; i < sizeof(kVkOffSlots)/sizeof(kVkOffSlots[0]); ++i) {
+        if (strcmp(kVkOffSlots[i].name, name) == 0) return *kVkOffSlots[i].ptr;
+    }
+    return 0;
+}
+
