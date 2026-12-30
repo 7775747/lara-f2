@@ -1,4 +1,5 @@
 #import "duo_milestone.h"
+#include <unistd.h>
 
 #import "layout.h"
 #import "tx_private.h"
@@ -2442,6 +2443,44 @@ static BOOL RCDuoRunOverlay(
             exceptionPort, pending, pendingActive, objcMsgSend, imageView,
             "layer", 0, 0, 0, 0, 0, &layer, logger, error)) return NO;
 
+    /* ---- 外挂框图层：32 个 UIView（白色），先用 KVC 设 frame ---- */
+    uint64_t boxColor = 0, boxViews[32] = {0};
+    {
+        uint64_t uicolorClass = RCDuoClass(signer, "UIColor");
+        if (uicolorClass) {
+            RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                uicolorClass, "whiteColor", 0, 0, 0, 0, 0, &boxColor,
+                logger, error);
+        }
+        for (int bi = 0; bi < 32; ++bi) {
+            uint64_t v = 0, v2 = 0;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, imageViewClass, "alloc",
+                    0, 0, 0, 0, 0, &v, logger, error) || !v) break;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, v, "init", 0, 0, 0, 0, 0,
+                    &v2, logger, error) || !v2) break;
+            v = v2;
+            if (boxColor) {
+                RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, v, "setBackgroundColor:",
+                    1, boxColor, 0, 0, 0, NULL, logger, error);
+            }
+            RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, v,
+                "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error);
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, window, "addSubview:", 1,
+                    v, 0, 0, 0, NULL, logger, error)) break;
+            boxViews[bi] = v;
+        }
+    }
+
     uint64_t keyX = 0, keyY = 0, animationX = 0;
     uint64_t number50 = 0, number325 = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -2586,6 +2625,88 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error)) return NO;
+
+    /* ---- 每帧把框坐标送进去（KVC: NSValue -> setValue:forKey:@"frame"） ---- */
+    {
+        uint64_t valueClass = RCDuoClass(signer, "NSValue");
+        uint64_t keyStr = 0, typeStr = 0;
+        if (valueClass && stringClass) {
+            uint64_t data[10] = {0};
+            memcpy(data, "frame", 6);
+            arguments[0] = buffer + 0x300;
+            if (RCDuoRemoteDispatch(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, setjmpFn, arguments, 1, data, 10, NULL,
+                    logger, error, @"box-key")) {
+                RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, stringClass,
+                    "stringWithUTF8String:", 1, buffer + 0x300, 0, 0, 0,
+                    &keyStr, logger, error);
+                memset(data, 0, sizeof(data));
+                memcpy(data, "{CGRect={CGPoint=dd}{CGSize=dd}}", 32);
+                arguments[0] = buffer + 0x340;
+                if (RCDuoRemoteDispatch(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, setjmpFn, arguments, 1, data, 10,
+                        NULL, logger, error, @"box-type")) {
+                    RCDuoRemoteMessage(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, objcMsgSend, stringClass,
+                        "stringWithUTF8String:", 1, buffer + 0x340, 0, 0, 0,
+                        &typeStr, logger, error);
+                }
+            }
+        }
+        if (keyStr && typeStr) {
+            for (int fr = 0; fr < 1800; ++fr) {
+                int n = gQzOvN;
+                if (n < 0) n = 0;
+                if (n > 32) n = 32;
+                for (int bi = 0; bi < 32; ++bi) {
+                    if (!boxViews[bi]) continue;
+                    if (bi >= n) {
+                        RCDuoRemoteMessage(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, objcMsgSend, boxViews[bi],
+                            "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error);
+                        continue;
+                    }
+                    uint64_t dd[10] = {0};
+                    double x = gQzOvRects[bi * 4 + 0];
+                    double y = gQzOvRects[bi * 4 + 1];
+                    double w = gQzOvRects[bi * 4 + 2];
+                    double h = gQzOvRects[bi * 4 + 3];
+                    memcpy(&dd[0], &x, 8);
+                    memcpy(&dd[1], &y, 8);
+                    memcpy(&dd[2], &w, 8);
+                    memcpy(&dd[3], &h, 8);
+                    arguments[0] = buffer + 0x380;
+                    if (!RCDuoRemoteDispatch(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, setjmpFn, arguments, 1, dd, 10,
+                            NULL, logger, error, @"box-rect")) break;
+                    uint64_t val = 0;
+                    if (!RCDuoRemoteMessage(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, objcMsgSend, valueClass,
+                            "valueWithBytes:objCType:", 2, buffer + 0x380,
+                            typeStr, 0, 0, &val, logger, error) || !val)
+                        continue;
+                    RCDuoRemoteMessage(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, objcMsgSend, boxViews[bi],
+                        "setValue:forKey:", 2, val, keyStr, 0, 0, NULL,
+                        logger, error);
+                    RCDuoRemoteMessage(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, objcMsgSend, boxViews[bi],
+                        "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error);
+                }
+                usleep(33000);
+            }
+        }
+    }
     /* Do not enter another nested SpringBoard run loop after unhiding the
      * window.  Restore the captured outer main-loop state immediately; that
      * loop performs the normal CoreAnimation commit without keeping the
