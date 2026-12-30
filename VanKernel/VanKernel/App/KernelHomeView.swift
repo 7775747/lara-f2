@@ -1,6 +1,6 @@
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.0.1 —— 首页 = 刷入内核页
+//  Van-内核 v1.0.2 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -27,7 +27,7 @@ struct KernelHomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.0.1").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.0.2").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("清除跳过记录") {
                 model.clearSkips()
@@ -56,6 +56,12 @@ struct KernelHomeView: View {
                 Text(model.offsetsLine)
                     .font(.system(size: 11))
                     .foregroundColor(model.offsetsOK ? .green.opacity(0.85) : .red.opacity(0.9))
+            }
+            HStack(alignment: .top, spacing: 6) {
+                Text(model.rcOK ? "✅" : "❌").font(.system(size: 13))
+                Text(model.rcLine)
+                    .font(.system(size: 11))
+                    .foregroundColor(model.rcOK ? .green.opacity(0.85) : .red.opacity(0.9))
             }
             if !model.remoteLine.isEmpty {
                 HStack(alignment: .top, spacing: 6) {
