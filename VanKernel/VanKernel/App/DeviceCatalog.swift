@@ -1,6 +1,6 @@
 //
 //  DeviceCatalog.swift
-//  Van-内核 v1.0.0 —— 全机型表（Terminus/Cyanide device_profiles，565 份内置）
+//  Van-内核 v1.0.1 —— 全机型表（Terminus/Cyanide device_profiles，565 份内置）
 //
 
 import Foundation
