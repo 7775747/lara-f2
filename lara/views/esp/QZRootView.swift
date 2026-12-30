@@ -303,7 +303,7 @@ struct QZDrawOptions: View {
                 VStack(spacing: 12) {
                     VKToggleRow(title: "方框", isOn: $showBox)
                     VKToggleRow(title: "名字", isOn: $showName)
-                    VKToggleRow(title: "血条（总开关）", isOn: $showHP)
+                    VKToggleRow(title: "血条", isOn: $showHP)
                     VKToggleRow(title: "距离", isOn: $showDist)
                     VKToggleRow(title: "队标", isOn: $showTeam)
                     VKToggleRow(title: "预警（360° 环绕）", isOn: $showWarn)
@@ -764,6 +764,14 @@ struct QZPreview: View {
                         let lw = CGFloat(max(1.0, min(3.0, lineW)))
                         let alpha = max(0.25, min(1.0, opacity))
                         let t = CGFloat(max(2.0, min(8.0, hpThick)))
+                        // 预警：以自己（屏幕中心）为圆心的那一圈
+                        if showWarn {
+                            let cx0 = W / 2, cy0 = H / 2
+                            let rad = min(W, H) * 0.36
+                            let ring = Path(ellipseIn: CGRect(x: cx0 - rad, y: cy0 - rad, width: rad * 2, height: rad * 2))
+                            ctx.stroke(ring, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+                            ctx.fill(Path(ellipseIn: CGRect(x: cx0 - 2, y: cy0 - 2, width: 4, height: 4)), with: .color(Color.white.opacity(0.5)))
+                        }
                         for b in shown {
                             let x = CGFloat(b.rect.minX) * s
                             let y = CGFloat(b.rect.minY) * s
