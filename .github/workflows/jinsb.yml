@@ -126,175 +126,169 @@ jobs:
                     'uint64_t fc_game_base(void);\n')
               open(p, 'w').write(s)
 
-          # Kernel.m implementation
           p = 'jinsb/jinsb/Kernel.m'
           s = open(p).read()
           if 'fc_game_attach' not in s:
               s += r"""
+          // ---------------- Van S3c: game proc (allproc) + aperture + pmap user read ----------------
+          extern int krw_van_aperture(uint64_t *table, uint64_t *count);
+          static uint64_t gVanGameMap, gVanGamePmap, gVanApertureTable, gVanApertureCount;
+          static uint64_t gVanPgVa[32], gVanPgPage[32];
+          static int gVanPgNext;
 
-// ---------------- Van S3c: game proc (allproc) + aperture + pmap user read ----------------
-extern int krw_van_aperture(uint64_t *table, uint64_t *count);
-static uint64_t gVanGameMap, gVanGamePmap, gVanApertureTable, gVanApertureCount;
-static uint64_t gVanPgVa[32], gVanPgPage[32];
-static int gVanPgNext;
+          uint64_t fc_proc_by_pid(int32_t want) {
+              uint64_t p = 0;
+              if (!gLayout.allproc || fc_kread(gLayout.allproc + gInfo.kernelSlide, &p, 8)) return 0;
+              for (int i = 0; i < 4096; i++) {
+                  p = fc_strip(p);
+                  if (!kptr(p)) return 0;
+                  uint64_t next = 0; int32_t pid = -1;
+                  if (fc_kread(p, &next, 8)) return 0;
+                  if (fc_kread(p + gLayout.procPidOffset, &pid, 4)) return 0;
+                  if (pid == want) return p;
+                  if (next == p) return 0;
+                  p = next;
+              }
+              return 0;
+          }
 
-uint64_t fc_proc_by_pid(int32_t want) {
-    uint64_t p = 0;
-    if (!gLayout.allproc || fc_kread(gLayout.allproc + gInfo.kernelSlide, &p, 8)) return 0;
-    for (int i = 0; i < 4096; i++) {
-        p = fc_strip(p);
-        if (!kptr(p)) return 0;
-        uint64_t next = 0; int32_t pid = -1;
-        if (fc_kread(p, &next, 8)) return 0;
-        if (fc_kread(p + gLayout.procPidOffset, &pid, 4)) return 0;
-        if (pid == want) return p;
-        if (next == p) return 0;
-        p = next;
-    }
-    return 0;
-}
+          int fc_game_attach(int32_t pid) {
+              uint64_t proc = fc_proc_by_pid(pid);
+              if (!proc) return -1;
+              uint64_t ro = 0, task = 0, map = 0, pmap = 0;
+              if (fc_kread(proc + gLayout.procROOffset, &ro, 8)) return -2;
+              ro = fc_strip(ro); if (!kptr(ro)) return -3;
+              if (fc_kread(ro + 0x8, &task, 8)) return -4;
+              task = fc_strip(task); if (!kptr(task)) return -5;
+              if (fc_kread(task + 0x28, &map, 8)) return -6;
+              map = fc_strip(map); if (!kptr(map)) return -7;
+              if (fc_kread(map + 0x58, &pmap, 8)) return -8;
+              pmap = fc_strip(pmap); if (!kptr(pmap)) return -9;
+              uint64_t tbl = 0, cnt = 0;
+              if (krw_van_aperture(&tbl, &cnt) != 0 || !tbl || !cnt) return -10;
+              gVanGameMap = map; gVanGamePmap = pmap; gVanApertureTable = tbl; gVanApertureCount = cnt;
+              for (int i = 0; i < 32; i++) { gVanPgVa[i] = 0; gVanPgPage[i] = 0; }
+              gVanPgNext = 0;
+              return 0;
+          }
 
-int fc_game_attach(int32_t pid) {
-    uint64_t proc = fc_proc_by_pid(pid);
-    if (!proc) return -1;
-    uint64_t ro = 0, task = 0, map = 0, pmap = 0;
-    if (fc_kread(proc + gLayout.procROOffset, &ro, 8)) return -2;
-    ro = fc_strip(ro); if (!kptr(ro)) return -3;
-    if (fc_kread(ro + 0x8, &task, 8)) return -4;
-    task = fc_strip(task); if (!kptr(task)) return -5;
-    if (fc_kread(task + 0x28, &map, 8)) return -6;
-    map = fc_strip(map); if (!kptr(map)) return -7;
-    if (fc_kread(map + 0x58, &pmap, 8)) return -8;
-    pmap = fc_strip(pmap); if (!kptr(pmap)) return -9;
-    uint64_t tbl = 0, cnt = 0;
-    if (krw_van_aperture(&tbl, &cnt) != 0 || !tbl || !cnt) return -10;
-    gVanGameMap = map; gVanGamePmap = pmap; gVanApertureTable = tbl; gVanApertureCount = cnt;
-    for (int i = 0; i < 32; i++) { gVanPgVa[i] = 0; gVanPgPage[i] = 0; }
-    gVanPgNext = 0;
-    return 0;
-}
+          static uint64_t fc_van_ptov(uint64_t pa) {
+              uint64_t cntp = 0;
+              if (!gVanApertureCount || fc_kread(gVanApertureCount, &cntp, 8)) return 0;
+              cntp = fc_strip(cntp);
+              uint32_t n = 0;
+              if (!kptr(cntp) || fc_kread(cntp, &n, 4) || n == 0 || n > 16) return 0;
+              uint64_t tbl = 0;
+              if (fc_kread(gVanApertureTable, &tbl, 8)) return 0;
+              tbl = fc_strip(tbl);
+              if (!kptr(tbl)) return 0;
+              for (uint32_t i = 0; i < n; i++) {
+                  uint64_t e[3] = {0, 0, 0};
+                  if (fc_kread(tbl + (uint64_t)i * 24, e, 24)) return 0;
+                  uint64_t ps = e[0], vs = e[1], pages = e[2] & 0xffffffffULL;
+                  if ((ps & 0x3fff) || (vs & 0x3fff) || pages == 0 || pages > 0x100000ULL) continue;
+                  uint64_t span = pages << 14;
+                  if (pa >= ps && pa < ps + span) return vs + (pa - ps);
+              }
+              return 0;
+          }
 
-static uint64_t fc_van_ptov(uint64_t pa) {
-    uint64_t cntp = 0;
-    if (!gVanApertureCount || fc_kread(gVanApertureCount, &cntp, 8)) return 0;
-    cntp = fc_strip(cntp);
-    uint32_t n = 0;
-    if (!kptr(cntp) || fc_kread(cntp, &n, 4) || n == 0 || n > 16) return 0;
-    uint64_t tbl = 0;
-    if (fc_kread(gVanApertureTable, &tbl, 8)) return 0;
-    tbl = fc_strip(tbl);
-    if (!kptr(tbl)) return 0;
-    for (uint32_t i = 0; i < n; i++) {
-        uint64_t e[3] = {0, 0, 0};
-        if (fc_kread(tbl + (uint64_t)i * 24, e, 24)) return 0;
-        uint64_t ps = e[0], vs = e[1], pages = e[2] & 0xffffffffULL;
-        if ((ps & 0x3fff) || (vs & 0x3fff) || pages == 0 || pages > 0x100000ULL) continue;
-        uint64_t span = pages << 14;
-        if (pa >= ps && pa < ps + span) return vs + (pa - ps);
-    }
-    return 0;
-}
-
-static uint64_t fc_van_page(uint64_t page) {
-    for (int i = 0; i < 32; i++) if (gVanPgPage[i] == page && gVanPgVa[i]) return gVanPgVa[i];
-    uint64_t root = 0;
-    if (fc_kread(gVanGamePmap, &root, 8)) return 0;
-    root = fc_strip(root);
-    if (!kptr(root)) return 0;
-    uint64_t table = root, leaf = 0;
-    for (int level = 0; level < 3; level++) {
-        uint64_t idx = (page >> (level == 0 ? 36 : level == 1 ? 25 : 14)) & 0x7ff;
-        if (fc_kread(table + idx * 8, &leaf, 8)) return 0;
-        if ((leaf & 3) != 3) return 0;
-        if (level < 2) {
+          static uint64_t fc_van_page(uint64_t page) {
+              for (int i = 0; i < 32; i++) if (gVanPgPage[i] == page && gVanPgVa[i]) return gVanPgVa[i];
+              uint64_t root = 0;
+              if (fc_kread(gVanGamePmap, &root, 8)) return 0;
+              root = fc_strip(root);
+              if (!kptr(root)) return 0;
+              uint64_t table = root, leaf = 0;
+              for (int level = 0; level < 3; level++) {
+                  uint64_t idx = (page >> (level == 0 ? 36 : level == 1 ? 25 : 14)) & 0x7ff;
+                  if (fc_kread(table + idx * 8, &leaf, 8)) return 0;
+                  if ((leaf & 3) != 3) return 0;
+                  if (level < 2) {
             uint64_t tva = fc_van_ptov(leaf & 0x0000ffffffffc000ULL);
             if (!tva || !kptr(tva)) return 0;
             table = tva;
-        }
-    }
-    uint64_t alias = fc_van_ptov(leaf & 0x0000ffffffffc000ULL);
-    if (!alias || !kptr(alias)) return 0;
-    gVanPgPage[gVanPgNext] = page; gVanPgVa[gVanPgNext] = alias;
-    gVanPgNext = (gVanPgNext + 1) & 31;
-    return alias;
-}
+                  }
+              }
+              uint64_t alias = fc_van_ptov(leaf & 0x0000ffffffffc000ULL);
+              if (!alias || !kptr(alias)) return 0;
+              gVanPgPage[gVanPgNext] = page; gVanPgVa[gVanPgNext] = alias;
+              gVanPgNext = (gVanPgNext + 1) & 31;
+              return alias;
+          }
 
-int fc_game_kread(uint64_t va, void *out, uint32_t size) {
-    if (!gVanGamePmap || !out || !size) return -1;
-    if (va < 0x100000000ULL || (va >> 40) != 0) return -2;
-    uint8_t *dst = (uint8_t *)out; uint32_t done = 0;
-    while (done < size) {
-        uint64_t cur = va + done, page = cur & ~0x3fffULL;
-        uint64_t alias = fc_van_page(page);
-        if (!alias) return -3;
-        uint32_t off = (uint32_t)(cur & 0x3fff), n = 0x4000 - off;
-        if (n > size - done) n = size - done;
-        if (fc_kread(alias + off, dst + done, n)) return -4;
-        done += n;
-    }
-    return 0;
-}
+          int fc_game_kread(uint64_t va, void *out, uint32_t size) {
+              if (!gVanGamePmap || !out || !size) return -1;
+              if (va < 0x100000000ULL || (va >> 40) != 0) return -2;
+              uint8_t *dst = (uint8_t *)out; uint32_t done = 0;
+              while (done < size) {
+                  uint64_t cur = va + done, page = cur & ~0x3fffULL;
+                  uint64_t alias = fc_van_page(page);
+                  if (!alias) return -3;
+                  uint32_t off = (uint32_t)(cur & 0x3fff), n = 0x4000 - off;
+                  if (n > size - done) n = size - done;
+                  if (fc_kread(alias + off, dst + done, n)) return -4;
+                  done += n;
+              }
+              return 0;
+          }
 
-uint64_t fc_game_base(void) {
-    if (!gVanGameMap) return 0;
-    uint64_t ent = 0;
-    if (fc_kread(gVanGameMap + 8, &ent, 8)) return 0;
-    ent = fc_strip(ent);
-    for (int i = 0; i < 4096 && kptr(ent); i++) {
-        uint64_t st = 0, en = 0, nx = 0;
-        if (fc_kread(ent + 0x10, &st, 8) || fc_kread(ent + 0x18, &en, 8)) break;
-        if (st >= 0x100000000ULL && (st >> 40) == 0 && en > st && (en - st) >= 0x8000 && (en - st) <= 0x20000000ULL) {
+          uint64_t fc_game_base(void) {
+              if (!gVanGameMap) return 0;
+              uint64_t ent = 0;
+              if (fc_kread(gVanGameMap + 8, &ent, 8)) return 0;
+              ent = fc_strip(ent);
+              for (int i = 0; i < 4096 && kptr(ent); i++) {
+                  uint64_t st = 0, en = 0, nx = 0;
+                  if (fc_kread(ent + 0x10, &st, 8) || fc_kread(ent + 0x18, &en, 8)) break;
+                  if (st >= 0x100000000ULL && (st >> 40) == 0 && en > st && (en - st) >= 0x8000 && (en - st) <= 0x20000000ULL) {
             uint32_t magic = 0;
             if (fc_game_kread(st, &magic, 4) == 0 && magic == 0xfeedfacf) return st;
-        }
-        if (fc_kread(ent + 0x08, &nx, 8)) break;
-        nx = fc_strip(nx);
-        if (!nx || nx == ent) break;
-        ent = nx;
-    }
-    return 0;
-}
-"""
+                  }
+                  if (fc_kread(ent + 0x08, &nx, 8)) break;
+                  nx = fc_strip(nx);
+                  if (!nx || nx == ent) break;
+                  ent = nx;
+              }
+              return 0;
+          }
+          """
               open(p, 'w').write(s)
 
-          # krw_api.m: physical aperture getter
           p = 'jinsb/jinsb/terminus/krw/krw_api.m'
           s = open(p).read()
           if 'krw_van_aperture' not in s:
               s += r"""
-
-// [Van] physical aperture table (pmap PA <-> VA) for user memory reads.
-int krw_van_aperture(uint64_t *table, uint64_t *count) {
-    NSRecursiveLock *lock = KRWAPILock();
-    [lock lock];
-    @try {
-        if (!gContext || !gContext.primitiveActive) return -1;
-        if (!gContext->_target.socketApertureTablePointer || !gContext->_target.socketApertureCountPointer) return -2;
-        if (table) *table = gContext->_target.socketApertureTablePointer + gContext.slide;
-        if (count) *count = gContext->_target.socketApertureCountPointer + gContext.slide;
-        return 0;
-    } @finally { [lock unlock]; }
-}
-"""
+          // [Van] physical aperture table (pmap PA <-> VA) for user memory reads.
+          int krw_van_aperture(uint64_t *table, uint64_t *count) {
+              NSRecursiveLock *lock = KRWAPILock();
+              [lock lock];
+              @try {
+                  if (!gContext || !gContext.primitiveActive) return -1;
+                  if (!gContext->_target.socketApertureTablePointer || !gContext->_target.socketApertureCountPointer) return -2;
+                  if (table) *table = gContext->_target.socketApertureTablePointer + gContext.slide;
+                  if (count) *count = gContext->_target.socketApertureCountPointer + gContext.slide;
+                  return 0;
+              } @finally { [lock unlock]; }
+          }
+          """
               open(p, 'w').write(s)
 
-          # Prefs.h / Prefs.m: preview bridge
           p = 'jinsb/jinsb/Prefs.h'
           s = open(p).read()
           if 'van_preview_set' not in s:
-              s += '\n// Van: preview bridge (VkEsp tweak writes, the tweak settings page reads)\nvoid van_preview_set(NSString *json);\nNSString *van_preview_get(void);\n'
+              s += '\nvoid van_preview_set(NSString *json);\nNSString *van_preview_get(void);\n'
               open(p, 'w').write(s)
           p = 'jinsb/jinsb/Prefs.m'
           s = open(p).read()
           if 'van_preview_set' not in s:
               s += r"""
-
-// ---------------- Van: preview bridge (tweak writes, settings page reads) ----------------
-#include <pthread.h>
-static NSString *gVanPreview; static pthread_mutex_t gVanPreviewLock = PTHREAD_MUTEX_INITIALIZER;
-void van_preview_set(NSString *json) { pthread_mutex_lock(&gVanPreviewLock); gVanPreview = [json copy]; pthread_mutex_unlock(&gVanPreviewLock); }
-NSString *van_preview_get(void) { pthread_mutex_lock(&gVanPreviewLock); NSString *s = gVanPreview; pthread_mutex_unlock(&gVanPreviewLock); return s; }
-"""
+          // ---------------- Van: preview bridge (tweak writes, settings page reads) ----------------
+          #include <pthread.h>
+          static NSString *gVanPreview; static pthread_mutex_t gVanPreviewLock = PTHREAD_MUTEX_INITIALIZER;
+          void van_preview_set(NSString *json) { pthread_mutex_lock(&gVanPreviewLock); gVanPreview = [json copy]; pthread_mutex_unlock(&gVanPreviewLock); }
+          NSString *van_preview_get(void) { pthread_mutex_lock(&gVanPreviewLock); NSString *s = gVanPreview; pthread_mutex_unlock(&gVanPreviewLock); return s; }
+          """
               open(p, 'w').write(s)
           print('patched Kernel/Prefs for S3c')
           PY
