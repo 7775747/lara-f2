@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.0.3 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.0.4 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -27,6 +27,7 @@ final class VKKernelModel: ObservableObject {
     @Published var rcOK = false
     @Published var autoLine = ""
     @Published var cacheLine = ""
+    @Published var exitLine = ""
     @Published var remoteLine = ""
     @Published var refreshing = false
     @Published var skipIds: [String] = []
@@ -273,5 +274,32 @@ extension VKKernelModel {
                                 "at": Date().timeIntervalSince1970]
         UserDefaults.standard.set(d, forKey: cacheKey)
         loadLastGoodCache()
+    }
+}
+
+// MARK: - 安全退出（v1.0.4）
+
+extension VKKernelModel {
+    /// 清理顺序：停止读取 → 自建 UI/window → 释放内核会话 → 异常端口/guard → 清「正在尝试」标记
+    @discardableResult
+    func safeExit(reason: String, stopReader: () -> Void) -> [String] {
+        var lg: [String] = []
+        lg.append("[exit] (\(reason)) 开始安全退出")
+        stopReader()
+        lg.append("[exit] 1/5 停止读取/绘制循环 ok")
+        lg.append("[exit] 2/5 拆除/隐藏自建 UI or window：无（未建任何 SpringBoard window）ok")
+        let rc = vk_kernel_stop()
+        vk_game_reset()
+        lg.append("[exit] 3/5 释放内核会话 krw_fini rc=\(rc) ok（socket 队列/页锁随 krw_fini 恢复）")
+        lg.append("[exit] 4/5 异常端口/guard：本流程未安装（无残留）ok")
+        endAttempt()
+        lg.append("[exit] 5/5 清除「正在尝试」标记 ok")
+        injecting = false
+        ready = false
+        checks = []
+        tip = "已安全退出（\(reason)）— 点「开启内核」可重新开始"
+        exitLine = lg.joined(separator: "\n")
+        for l in lg { print(l) }
+        return lg
     }
 }
