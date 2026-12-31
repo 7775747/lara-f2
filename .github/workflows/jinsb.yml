@@ -57,8 +57,9 @@ jobs:
       - name: Compile VkEsp Tweak.x to arm64e asm + tweak_asm.py
         run: |
           set -e
-          APP="$PWD/jinsb/jinsb"
-          SRC="$PWD/jinsb/tweak_sources/VkEsp"
+          ROOT="$PWD/jinsb"
+          APP="$ROOT/jinsb"
+          SRC="$ROOT/tweak_sources/VkEsp"
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           mkdir -p "$APP/Tweaks/VkEsp"
           cp "$SRC/Tweak.x" /tmp/VkEsp_Tweak.m
@@ -70,7 +71,7 @@ jobs:
             -Wno-deprecated-declarations -Wno-unused -Wno-objc-method-access -Wno-incomplete-implementation -Wno-unguarded-availability \
             /tmp/VkEsp_Tweak.m -o "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
           test -s "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
-          python3 "$APP/tools/tweak_asm.py" "$APP/RLLocalClasses.h" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          python3 "$ROOT/tools/tweak_asm.py" "$APP/RLLocalClasses.h" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
           grep -n "l_rl_tweak_name" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s" | head -3
           grep -c "__rl_ctors\|__rl_clsrefs" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s" || true
 
