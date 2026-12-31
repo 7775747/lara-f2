@@ -1,6 +1,6 @@
 //
 //  VKGameReader.swift
-//  Van-内核 v1.0.6 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
+//  Van-内核 v1.0.7 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
 //
 //  allproc → ShadowTrackerExtra → proc/task/vm_map → kread
 //  GEngine/GWorld → World → PersistentLevel → Actors → (坐标/血量/队伍/名字)
@@ -58,6 +58,8 @@ final class VKGameReader: ObservableObject {
     private var nameCache: [UInt64: String] = [:]
     private var resolveCalls = 0
     private var healCalls = 0
+    private var discovered = false
+    private var camMgr: UInt64 = 0
     var statLine: String {
         return String(format: "resolveCalls=%d healCalls=%d world=0x%llx level=0x%llx gs=0x%llx pawn=0x%llx",
                       resolveCalls, healCalls, world, level, gameState, localPawn)
@@ -159,6 +161,100 @@ final class VKGameReader: ObservableObject {
 
     // MARK: - 世界解析（GEngine/GWorld → World → PersistentLevel）
 
+    // MARK: - 类名扫描找偏移（不信写死值）
+
+    private func objName(_ obj: UInt64) -> String {
+        if !isPtr(obj) { return "" }
+        return fname(obj, off.actorFName)
+    }
+
+    /// 在 base[0..range) 里找 ptr → 对象名含 needle 的 qword；返回 (偏移, 对象)
+    private func scanForClass(_ base: UInt64, _ range: Int, _ needle: String) -> (UInt64, UInt64, String)? {
+        let low = needle.lowercased()
+        var i = 0
+        while i + 8 <= range {
+            let v = r64(base + UInt64(i))
+            if isPtr(v) {
+                let n = objName(v)
+                if !n.isEmpty && n.lowercased().contains(low) {
+                    return (UInt64(i), v, n)
+                }
+            }
+            i += 8
+        }
+        return nil
+    }
+
+    /// 用类名把 world 上的 GameState / GameInstance / PlayerController / CameraManager 找出来并写回偏移
+    private func discoverWorldFields() {
+        var hits: [String] = []
+        // GameState
+        if let (o, v, n) = scanForClass(world, 0x800, "gamestate") {
+            if o != off.worldGameState {
+                rlog("类名扫描：GameState @ world+0x%llx（原 0x%llx）→ 0x%llx (%@)", o, off.worldGameState, v, n)
+                off.worldGameState = o
+            }
+            gameState = v; hits.append("GS")
+        }
+        // GameInstance
+        var gi = r64(world + off.worldGameInstance)
+        if let (o, v, n) = scanForClass(world, 0x800, "gameinstance") {
+            if o != off.worldGameInstance {
+                rlog("类名扫描：GameInstance @ world+0x%llx（原 0x%llx）→ 0x%llx (%@)", o, off.worldGameInstance, v, n)
+                off.worldGameInstance = o
+            }
+            gi = v; hits.append("GI")
+        }
+        // LocalPlayer -> PlayerController
+        if isPtr(gi) {
+            if let (_, lp, n) = scanForClass(gi, 0x200, "localplayer") {
+                if let (_, p, pn) = scanForClass(lp, 0x200, "playercontroller") {
+                    pc = p; hits.append("PC:" + pn)
+                } else {
+                    rlog("类名扫描：LocalPlayer 0x%llx (%@) 里没找到 PlayerController", lp, n)
+                }
+            }
+        }
+        if !isPtr(pc) {
+            if let (_, p, n) = scanForClass(world, 0x800, "playercontroller") { pc = p; hits.append("PC(world)") }
+        }
+        // Pawn（PC 前 0x2000）
+        if isPtr(pc) {
+            var pw = r64(pc + off.pcPawn)
+            if !isPtr(pw) { pw = r64(pc + off.pcPawn2) }
+            if let (o, v, n) = scanForClass(pc, 0x2000, "pawn") {
+                if o != off.pcPawn { rlog("类名扫描：Pawn @ pc+0x%llx → 0x%llx (%@)", o, v, n); off.pcPawn = o }
+                pw = v
+            }
+            if !isPtr(pw) { if let (_, v, n) = scanForClass(pc, 0x2000, "character") { pw = v; hits.append("Pawn(ch):" + n) } }
+            localPawn = pw
+        }
+        // CameraManager
+        if isPtr(pc) {
+            if let (o, v, n) = scanForClass(pc, 0x2000, "cameramanager") {
+                if o != off.pcCamMgr { rlog("类名扫描：CameraManager @ pc+0x%llx → 0x%llx (%@)", o, v, n); off.pcCamMgr = o }
+                camMgr = v
+            }
+            if !isPtr(camMgr) { camMgr = pc }
+        }
+        // 相机 POV（FOV 20..150 校验）
+        if isPtr(camMgr) {
+            let lx = rf(camMgr + off.camLoc), ly = rf(camMgr + off.camLoc + 4), lz = rf(camMgr + off.camLoc + 8)
+            let p = rf(camMgr + off.camRot), y = rf(camMgr + off.camRot + 4), f = rf(camMgr + off.camFov)
+            if lx.isFinite && ly.isFinite && lz.isFinite && f > 20 && f < 150 {
+                camLoc = SIMD3(lx, ly, lz); camPitch = p; camYaw = y; camFov = f
+                hits.append("CAM")
+            } else {
+                rlog("相机校验失败 cam=0x%llx loc=(%.1f,%.1f,%.1f) fov=%.1f", camMgr, lx, ly, lz, f)
+            }
+        }
+        localTeam = -1
+        if isPtr(localPawn) { localTeam = Int(ri(localPawn + off.actorTeam)) }
+        discovered = true
+        rlog("类名扫描结果：%@（gs=0x%llx gi=0x%llx pc=0x%llx pawn=0x%llx cam=0x%llx team=%d）",
+             hits.joined(separator: ","), gameState, gi, pc, localPawn, camMgr, localTeam)
+    }
+
     private func actorsSane(_ lv: UInt64) -> Bool {
         guard isPtr(lv) else { return false }
         let arr = r64(lv + off.levelActors)
@@ -211,37 +307,8 @@ final class VKGameReader: ObservableObject {
         }
         level = chosen
 
-        // 本地 PlayerController → Pawn → 相机
-        localPawn = 0
-        pc = 0
-        let gi = r64(world + off.worldGameInstance)
-        if isPtr(gi) {
-            let lp = r64(gi + off.giLocalPlayers)
-            if isPtr(lp) { pc = r64(lp) }
-        }
-        if isPtr(pc) {
-            var pw = r64(pc + off.pcPawn)
-            if !isPtr(pw) { pw = r64(pc + off.pcPawn2) }
-            localPawn = pw
-            var cm = r64(pc + off.pcCamMgr)
-            if !isPtr(cm) { cm = pc }
-            if isPtr(cm) {
-                let lx = rf(cm + off.camLoc)
-                let ly = rf(cm + off.camLoc + 4)
-                let lz = rf(cm + off.camLoc + 8)
-                let p = rf(cm + off.camRot)
-                let y = rf(cm + off.camRot + 4)
-                let f = rf(cm + off.camFov)
-                if lx.isFinite && ly.isFinite && lz.isFinite && f > 20 && f < 150 {
-                    camLoc = SIMD3(lx, ly, lz)
-                    camPitch = p
-                    camYaw = y
-                    camFov = f
-                }
-            }
-        }
-        localTeam = -1
-        if isPtr(localPawn) { localTeam = Int(ri(localPawn + off.actorTeam)) }
+        // 类名扫描：GameState / GameInstance / PlayerController / Pawn / CameraManager / 相机 POV
+        if !discovered { discoverWorldFields() }
 
         rlog("世界解析 world=0x%llx level=0x%llx(c30=0x%llx cB8=0x%llx) gs=0x%llx pc=0x%llx pawn=0x%llx fov=%.0f",
              world, level, c30, cB8, gameState, pc, localPawn, camFov)
@@ -359,7 +426,7 @@ final class VKGameReader: ObservableObject {
 
         var out: [VKBox] = []
         var checked = 0
-        let lim = min(num, 256)
+        let lim = min(num, 128)
         for i in 0..<lim {
             let a = r64(arr + UInt64(i) * 8)
             if !isPtr(a) { continue }
@@ -384,6 +451,8 @@ final class VKGameReader: ObservableObject {
                 if !nm.isEmpty { nameCache[a] = nm }
             }
             if nm.isEmpty { continue }
+            let ln = nm.lowercased()
+            if !(ln.contains("player") || ln.contains("character") || ln.contains("pawn") || ln.contains("chara")) { continue }
             checked += 1
             let pos = SIMD3<Double>(px, py, pz)
             let dist = sqrt((pos - camLoc).x * (pos - camLoc).x + (pos - camLoc).y * (pos - camLoc).y + (pos - camLoc).z * (pos - camLoc).z)
