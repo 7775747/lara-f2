@@ -1,7 +1,7 @@
 import UIKit
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.0.9 —— 首页 = 刷入内核页
+//  Van-内核 v1.0.10 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -28,12 +28,22 @@ struct KernelHomeView: View {
         .preferredColorScheme(.dark)
         .onAppear { model.bootstrap(); model.refreshOffsets(); VKKeepAlive.shared.warmup() }
         .onChange(of: model.ready) { ok in
-            if ok { reader.start() } else { reader.stop() }
+            if ok { reader.start(); VKKeepAlive.shared.setActiveKernel(true) }
+            else { reader.stop(); VKKeepAlive.shared.setActiveKernel(false) }
         }
         .onChange(of: scenePhase) { ph in
             if ph == .background {
                 // 后台保活：静音音频循环 + beginBackgroundTask（读取/绘制不断）
                 VKKeepAlive.shared.enterBackground()
+            } else if ph == .active {
+                // 回前台自动续：保活再播一次；reader 停了就重新拉起（start 幂等）
+                VKKeepAlive.shared.warmup()
+                if model.ready && !reader.running {
+                    reader.start()
+                    VKKeepAlive.shared.note("回前台续跑：reader.start()（重新拉起读取）")
+                } else {
+                    VKKeepAlive.shared.note("回前台：reader.running=\(reader.running) ready=\(model.ready)")
+                }
             }
         }
     }
@@ -41,7 +51,7 @@ struct KernelHomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.0.9").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.0.10").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("复制日志") {
                 UIPasteboard.general.string = model.copyLogText(reader: reader)
