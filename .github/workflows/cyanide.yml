@@ -36,6 +36,9 @@ jobs:
           s=s.replace('bool repotweaks_apply_in_session(void) {','bool repotweaks_apply_in_session(void) {\n    { extern bool vk_esp_apply_in_session(void); vk_esp_apply_in_session(); }',1)
           open(p,'w').write(s)
           PY
+      - name: Install VK minimal UI (root controller swap)
+        run: |
+          cat v3/vk_root.m >> cyanide/Cyanide/AppDelegate.m
       - name: Build Cyanide app
         run: |
           set -o pipefail
