@@ -1,8 +1,8 @@
-// VkEsp_Tweak.x — jinsb native tweak（Van和平精英）：读（fc_kread 链）+ 算（W2S 矩阵）+ 画（SpringBoard UIWindow/CAShapeLayer）
-// 开关/样式走 jinsb 的 tweak prefs（rl_pref_*，Prefs.m 里 "VkEsp" 的 schema）：
-//   box / name / hp / dist / line / alert / team / boxWidth / lineWidth / hpWidth / maxDist / alertDist
-// 结构：ctor 起来后在 pthread 里开一次 kernel_run 会话（kernel_run 会开/关内核读写，不能每帧调）；
-// 读循环在 pthread 里跑（只用局部类/纯 C，不碰 SpringBoard 桥），每次把算好的项 dispatch 到 tweak 队列绘制。
+// VkEsp_Tweak.x — jinsb native tweak（Van和平精英）S3c
+// 读链：用户态 sysctl 找 ShadowTrackerExtra 的 pid → 内核 allproc（fc_proc_by_pid）→
+//       proc→proc_ro→task→vm_map→pmap →（页表 + physical aperture）fc_game_kread 读游戏用户内存。
+// 所有游戏指针先 uptr() 校验，fc_game_kread 返回非 0 就计数并放弃本帧；内核指针先 fc_strip()。
+// 开关/样式走 jinsb 的 tweak prefs（rl_pref_*，Prefs.m "VkEsp" schema）；预览 JSON 走 van_preview_set()。
 @import UIKit;
 #import "RLTweak.h"
 #import "Kernel.h"
@@ -10,6 +10,9 @@
 #include <unistd.h>
 #include <string.h>
 #include <math.h>
+#include <sys/sysctl.h>
+
+extern void van_preview_set(NSString *json);
 
 typedef struct {
     float x, y, w, h;
@@ -27,6 +30,10 @@ static int gStarted;
 static pthread_t gThread;
 static uint64_t gBase, gGnames, gLocalPawn;
 static int32_t gLocalTeam = -1;
+static int32_t gGamePid = -1;
+static int gAttached;
+static int gReadErr;
+static int gDrawNo;
 static double gScreenW = 402.0, gScreenH = 874.0;
 static VkItem gItems[64];
 static int gItemCount;
@@ -35,19 +42,36 @@ static int gCharN;
 static BOOL gBox=YES, gName=YES, gHp=YES, gDist=YES, gLine=YES, gAlert=NO, gTeam=YES;
 static double gBoxW=2.0, gLineW=1.5, gHpW=3.0, gMaxDist=200.0, gAlertDist=30.0;
 
-static inline uint64_t  rd64(uint64_t a){ uint64_t v=0; fc_kread(a,&v,8); return v; }
-static inline uint32_t  rd32(uint64_t a){ uint32_t v=0; fc_kread(a,&v,4); return v; }
-static inline float     rdf (uint64_t a){ float f=0; fc_kread(a,&f,4); return f; }
-static NSString *fname(uint64_t idx){
+static inline int uptr(uint64_t v) { return v > 0x100000000ULL && (v >> 40) == 0; }
+static inline uint64_t gk64(uint64_t a){ uint64_t v=0; if (fc_game_kread(a,&v,8)) { gReadErr++; return 0; } return v; }
+static inline uint32_t gk32(uint64_t a){ uint32_t v=0; if (fc_game_kread(a,&v,4)) { gReadErr++; return 0; } return v; }
+static inline float    gkf (uint64_t a){ float f=0; if (fc_game_kread(a,&f,4)) { gReadErr++; return 0; } return f; }
+static NSString *gfname(uint64_t idx){
     if(!idx||!gGnames) return @"";
-    uint64_t tbl = rd64(gGnames + (idx/0x4000)*8); if(!tbl) return @"";
-    uint64_t e = rd64(tbl + (idx%0x4000)*8); if(!e) return @"";
-    char b[33]={0}; fc_kread(e+0x10,b,32);
+    uint64_t tbl = gk64(gGnames + (idx/0x4000)*8); if(!uptr(tbl)) return @"";
+    uint64_t e = gk64(tbl + (idx%0x4000)*8); if(!uptr(e)) return @"";
+    char b[33]={0}; if (fc_game_kread(e+0x10,b,32)) { gReadErr++; return @""; }
     return [NSString stringWithUTF8String:b] ?: @"";
 }
 static int isChar(NSString *n){
     NSString *l = n.lowercaseString;
     return ([l containsString:@"stextra"] && [l containsString:@"char"]) || [l containsString:@"simplechar"] || [l containsString:@"trainplayerpawn"] || [l containsString:@"chara"];
+}
+static int32_t vkesp_find_game_pid(void) {
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+    size_t len = 0;
+    if (sysctl(mib, 4, NULL, &len, NULL, 0) != 0 || len == 0) return -1;
+    struct kinfo_proc *kp = (struct kinfo_proc *)malloc(len);
+    if (!kp) return -1;
+    int32_t found = -1;
+    if (sysctl(mib, 4, kp, &len, NULL, 0) == 0) {
+        int n = (int)(len / sizeof(*kp));
+        for (int i = 0; i < n; i++) {
+            if (strcasestr(kp[i].kp_proc.p_comm, "shadowtracker")) { found = kp[i].kp_proc.p_pid; break; }
+        }
+    }
+    free(kp);
+    return found;
 }
 
 // ---------------- 内核侧：只在 pthread 上跑（kernel_run 会话内，不用 SpringBoard 桥） ----------------
@@ -65,55 +89,55 @@ static void vkesp_read(void) {
     gMaxDist = rl_pref_double("VkEsp", "maxDist"); if (gMaxDist < 10.0) gMaxDist = 200.0;
     gAlertDist = rl_pref_double("VkEsp", "alertDist"); if (gAlertDist < 2.0) gAlertDist = 30.0;
 
-    if (!gBase) {
-        // 主 image base：proc→proc_ro(0x18)→task(0x08)→map(0x28)→hdr(0x00)→entry(+0x10 start/+0x18 end,+0x08 next)
-        uint64_t proc = fc_proc();
-        uint64_t procro = proc ? rd64(proc+0x18) : 0;
-        uint64_t task = procro ? rd64(procro+0x8) : 0;
-        uint64_t map = task ? rd64(task+0x28) : 0;
-        uint64_t ent = map ? rd64(map+0x0) : 0;
-        for (int i = 0; i < 4096 && (ent>>40)==0xfffffeULL; i++) {
-            uint64_t st = rd64(ent+0x10), en = rd64(ent+0x18);
-            if (en > st && (en-st) >= 0x8000 && (en-st) <= 0x20000000ULL && rd32(st) == 0xfeedfacf) { gBase = st; break; }
-            uint64_t nx = rd64(ent+0x8); if (!nx || nx == ent) break; ent = nx;
+    if (!gAttached) {
+        if (gGamePid < 0 && (gTick % 20) == 0) { gGamePid = vkesp_find_game_pid(); rl_log(@"[ov] game pid=%d", gGamePid); }
+        if (gGamePid > 0) {
+            int rc = fc_game_attach(gGamePid);
+            if (rc == 0) { gAttached = 1; rl_log(@"[ov] game attached pid=%d", gGamePid); }
+            else if ((gTick % 20) == 0) rl_log(@"[ov] fc_game_attach(%d) rc=%d", gGamePid, rc);
         }
-        rl_log(@"[ov] gBase=0x%llx (proc=0x%llx map=0x%llx)", gBase, proc, map);
+        if (!gAttached) { gTick++; return; }
     }
+    if (!gBase) {
+        gBase = fc_game_base();
+        if (gBase) rl_log(@"[ov] game gBase=0x%llx", gBase);
+        else { if ((gTick % 20) == 0) rl_log(@"[ov] game base not found"); gTick++; return; }
+    }
+    gReadErr = 0;
     gItemCount = 0; gCharN = 0;
-    if (!gGnames && gBase) gGnames = rd64(gBase + 0x12886D28);
-    uint64_t world = gBase ? rd64(gBase + 0x11CEA348) : 0;
-    if (!world) { if ((gTick % 20) == 0) rl_log(@"[ov] GWorld=0 (gBase=0x%llx)", gBase); gTick++; return; }
-    uint64_t lvl = rd64(world+0x30); if((lvl>>40)!=0xfffffeULL) lvl = rd64(world+0xB8);
-    if((lvl>>40)!=0xfffffeULL){ uint64_t la=rd64(world+0xA8); if(la){ lvl=rd64(la); } }
-    if(!lvl) { if ((gTick % 20) == 0) rl_log(@"[ov] level 0"); gTick++; return; }
-    uint64_t arr = rd64(lvl+0xA0); uint32_t num = rd32(lvl+0xA8);
-    if(!arr||num==0||num>4096){ if ((gTick % 20) == 0) rl_log(@"[ov] actors bad %u", num); gTick++; return; }
+    if (!gGnames) gGnames = gk64(gBase + 0x12886D28);
+    uint64_t world = gk64(gBase + 0x11CEA348);
+    if (!uptr(world)) { if ((gTick % 20) == 0) rl_log(@"[ov] GWorld=0 (gBase=0x%llx err=%d)", gBase, gReadErr); gTick++; return; }
+    uint64_t lvl = gk64(world+0x30); if(!uptr(lvl)) lvl = gk64(world+0xB8);
+    if(!uptr(lvl)){ uint64_t la=gk64(world+0xA8); if(uptr(la)){ lvl=gk64(la); } }
+    if(!uptr(lvl)) { if ((gTick % 20) == 0) rl_log(@"[ov] level 0"); gTick++; return; }
+    uint64_t arr = gk64(lvl+0xA0); uint32_t num = gk32(lvl+0xA8);
+    if(!uptr(arr)||num==0||num>4096){ if ((gTick % 20) == 0) rl_log(@"[ov] actors bad %u", num); gTick++; return; }
     // 相机
     uint64_t cam=0;
     for(uint32_t i=0;i<num && i<256;i++){
-        uint64_t a = rd64(arr + i*8); if((a>>40)!=0xfffffeULL) continue;
-        uint32_t fi = rd32(a + 0x18);
-        NSString *nm = fname(fi);
+        uint64_t a = gk64(arr + i*8); if(!uptr(a)) continue;
+        uint32_t fi = gk32(a + 0x18);
+        NSString *nm = gfname(fi);
         if([nm.lowercaseString containsString:@"playercameramanager"]){ cam=a; break; }
     }
     if(!cam){ if ((gTick % 20) == 0) rl_log(@"[ov] cam not found"); gTick++; return; }
-    float cx=rdf(cam+0x650), cy=rdf(cam+0x650+4), cz=rdf(cam+0x650+8);
-    float pitch=rdf(cam+0x668), yaw=rdf(cam+0x66c), roll=rdf(cam+0x670); float fov=rdf(cam+0x680);
+    float cx=gkf(cam+0x650), cy=gkf(cam+0x650+4), cz=gkf(cam+0x650+8);
+    float pitch=gkf(cam+0x668), yaw=gkf(cam+0x66c), roll=gkf(cam+0x670); float fov=gkf(cam+0x680);
     if(!(fov>20&&fov<150)) { gTick++; return; }
     // 自己（PlayerController → Pawn → Team），用来分队色；读不到就全当敌人
     if (gLocalTeam < 0 && (gTick % 40) == 0) {
         uint64_t pc = 0;
         for (uint64_t o = 0; o < 0x800; o += 8) {
-            uint64_t v = rd64(world + o); if ((v>>40) != 0xfffffeULL) continue;
-            NSString *n = fname(rd32(v + 0x18)).lowercaseString;
+            uint64_t v = gk64(world + o); if (!uptr(v)) continue;
+            NSString *n = gfname(gk32(v + 0x18)).lowercaseString;
             if ([n containsString:@"playercontroller"]) { pc = v; break; }
         }
         if (pc) {
-            uint64_t pw = rd64(pc + 0x5D8); if ((pw>>40) != 0xfffffeULL) pw = rd64(pc + 0x5E8);
-            if ((pw>>40) == 0xfffffeULL) {
+            uint64_t pw = gk64(pc + 0x5D8); if (!uptr(pw)) pw = gk64(pc + 0x5E8);
+            if (uptr(pw)) {
                 gLocalPawn = pw;
-                uint32_t t = 0; fc_kread(pw + 0xB78, &t, 4);
-                gLocalTeam = (int32_t)t;
+                gLocalTeam = (int32_t)gk32(pw + 0xB78);
             }
             rl_log(@"[ov] local pc=0x%llx pawn=0x%llx team=%d", pc, pw, gLocalTeam);
         }
@@ -124,10 +148,10 @@ static void vkesp_read(void) {
            m20=-(cr*sp*cyw+sr*syw), m21=cyw*sr-cr*sp*syw, m22=cr*cp, tanH=tanf(fov*D2R*0.5), aspect=sw/(sh>0?sh:1.0);
     int nb = 0;
     for(uint32_t i=0;i<num && i<256;i++){
-        uint64_t a=rd64(arr+i*8); if((a>>40)!=0xfffffeULL) continue;
+        uint64_t a=gk64(arr+i*8); if(!uptr(a)) continue;
         if (a == gLocalPawn) continue;
-        NSString *nm=fname(rd32(a+0x18)); if(!nm.length||!isChar(nm)) continue;
-        float x=rdf(a+0x180), y=rdf(a+0x180+4), z=rdf(a+0x180+8);
+        NSString *nm=gfname(gk32(a+0x18)); if(!nm.length||!isChar(nm)) continue;
+        float x=gkf(a+0x180), y=gkf(a+0x180+4), z=gkf(a+0x180+8);
         if (!isfinite(x) || !isfinite(y) || !isfinite(z)) continue;
         double dx=x-cx, dy=y-cy, dz=z-cz;
         double d = sqrt(dx*dx + dy*dy + dz*dz);
@@ -142,17 +166,18 @@ static void vkesp_read(void) {
         if (nb < 64) {
             VkItem *it = &gItems[nb++];
             it->x = (float)(sx - w / 2.0); it->y = (float)(sy - h); it->w = (float)w; it->h = (float)h;
-            float hp = rdf(a + 0x1060), hpm = rdf(a + 0x1068);
+            float hp = gkf(a + 0x1060), hpm = gkf(a + 0x1068);
             it->hp = (hpm > 0.0f && hp >= 0.0f) ? fminf(1.0f, hp / hpm) : -1.0f;
             it->dist = (float)d;
-            uint32_t team = 0; fc_kread(a + 0xB78, &team, 4);
+            uint32_t team = gk32(a + 0xB78);
             it->enemy = (gLocalTeam < 0) || ((int32_t)team != gLocalTeam);
             strncpy(it->name, nm.UTF8String ?: "", sizeof(it->name) - 1);
             it->name[sizeof(it->name) - 1] = 0;
         }
+        if (gReadErr > 16) break;
     }
     gItemCount = nb;
-    if ((gTick % 20) == 0) rl_log(@"[ov] char=%d box=%d fov=%.1f", gCharN, nb, fov);
+    if ((gTick % 20) == 0) rl_log(@"[ov] char=%d box=%d fov=%.1f err=%d", gCharN, nb, fov, gReadErr);
     gTick++;
 }
 
@@ -249,6 +274,19 @@ static void vkesp_draw(void) {
         for (int k = li; k < (int)gLabels.count; k++) ((UILabel *)gLabels[k]).hidden = YES;
         gBoxE.path = pe.CGPath; gBoxN.path = pn.CGPath; gHpBg.path = phb.CGPath; gHpFg.path = phf.CGPath; gLineL.path = pl.CGPath; gAlertL.path = pa.CGPath;
         gWin.hidden = NO;
+        // 插件设置页的「小窗口实时预览」数据（每 10 帧一次）
+        if ((gDrawNo % 10) == 0) {
+            NSMutableString *js = [NSMutableString stringWithFormat:@"{\"w\":%.0f,\"h\":%.0f,\"chars\":%d,\"n\":%d,\"b\":[", gScreenW, gScreenH, gCharN, n];
+            int lim = n < 32 ? n : 32;
+            for (int i = 0; i < lim; i++) {
+                VkItem *it = &items[i];
+                if (i) [js appendString:@","];
+                [js appendFormat:@"[%.1f,%.1f,%.1f,%.1f,%d,%.2f,%.0f]", it->x, it->y, it->w, it->h, it->enemy, it->hp, it->dist];
+            }
+            [js appendString:@"]}"];
+            van_preview_set(js);
+        }
+        gDrawNo++;
     } @catch (id e) { rl_log(@"[ov] draw exception: %@", e); }
 }
 
