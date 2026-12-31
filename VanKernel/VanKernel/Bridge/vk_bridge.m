@@ -17,6 +17,11 @@
 #include <string.h>
 #include "vk_bridge.h"
 
+// libkrw.m 导出的进程内读（lara krw_bridge.h 里的声明，这里本地声明）
+extern int krw_pid_pmap(uint32_t pid, uint64_t *out_pmap);
+extern int krw_pid_read_in_pmap(uint64_t pmap, uint64_t va, void *out, size_t len);
+extern int krw_pid_read(uint32_t pid, uint64_t va, void *out, size_t len);
+
 static char gVkStatus[256] = "idle";
 static int gVkLastRc = 0;
 static char gVkLastStep[64] = "-";
@@ -267,7 +272,7 @@ uint64_t vk_game_base(void) {
     uint64_t map = 0;
     if (kread64(task + off_task_map, &map) != 0 || !map) return 0;
     uint64_t hdr = 0;
-    if (kread64(map + gProfileExtra.vm_map_hdr, &hdr) != 0) return 0;
+    if (kread64(map + off_vm_map_hdr, &hdr) != 0) return 0;
     uint64_t ent = hdr;
     for (int i = 0; i < 4096 && ent; ++i) {
         uint64_t start = 0, end = 0;
@@ -280,7 +285,7 @@ uint64_t vk_game_base(void) {
             }
         }
         uint64_t nxt = 0;
-        if (kread64(ent + gProfileExtra.vm_map_entry_links_next, &nxt) != 0) break;
+        if (kread64(ent + off_vm_map_entry_links_next, &nxt) != 0) break;
         ent = nxt;
     }
     return 0;
