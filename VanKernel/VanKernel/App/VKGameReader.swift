@@ -1,6 +1,6 @@
 //
 //  VKGameReader.swift
-//  Van-内核 v1.0.7 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
+//  Van-内核 v1.0.8 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
 //
 //  allproc → ShadowTrackerExtra → proc/task/vm_map → kread
 //  GEngine/GWorld → World → PersistentLevel → Actors → (坐标/血量/队伍/名字)
@@ -60,6 +60,7 @@ final class VKGameReader: ObservableObject {
     private var healCalls = 0
     private var discovered = false
     private var camMgr: UInt64 = 0
+    private var gamePid: Int = -1
     var statLine: String {
         return String(format: "resolveCalls=%d healCalls=%d world=0x%llx level=0x%llx gs=0x%llx pawn=0x%llx",
                       resolveCalls, healCalls, world, level, gameState, localPawn)
@@ -276,7 +277,13 @@ final class VKGameReader: ObservableObject {
             return false
         }
         if gnames == 0 { gnames = r64(baseAddr + off.gnames) }
-        let gw = r64(baseAddr + off.gw)
+        var gw: UInt64 = 0
+        for attempt in 1...5 {
+            gw = r64(baseAddr + off.gw)
+            if isPtr(gw) { break }
+            rlog("GWorld 读 0（%d/5 次），重试…", attempt)
+            usleep(2000)
+        }
         if !isPtr(gw) {
             rlog("GWorld 读不到 base=0x%llx gw=0x%llx", baseAddr, gw)
             return false
@@ -387,6 +394,27 @@ final class VKGameReader: ObservableObject {
             fpsT = now
         }
 
+        // 游戏开没开：每 0.5s 查 allproc（0 → 等待；pid 变 → 重置）
+        if frameNo % 10 == 0 {
+            let p = vk_game_proc_find()
+            if p < 0 {
+                gamePid = -1
+                boxes = []
+                state = 0
+                line = "游戏未启动（等待中）"
+                return
+            }
+            if Int(p) != gamePid {
+                let old = gamePid
+                gamePid = Int(p)
+                rlog("游戏已启动 pid=%d（原 %d）", gamePid, old)
+                vk_game_reset()
+                _ = vk_game_proc_find()
+                baseAddr = 0; gnames = 0; world = 0; level = 0; needWorld = true; discovered = false
+                nameCache.removeAll(); camMgr = 0; pc = 0; localPawn = 0; gameState = 0; gameState = 0
+            }
+        }
+
         // 每 30 帧（~0.5s）自检/自愈：坏链就重走世界链（不杀 App、不重新注入）
         let heal = (frameNo - lastHeal >= 30)
         if needWorld || heal {
@@ -408,11 +436,6 @@ final class VKGameReader: ObservableObject {
             needWorld = false
         }
 
-        if !checkMatch() {
-            boxes = []
-            return
-        }
-
         // Actors TArray
         let arr = r64(level + off.levelActors)
         let meta = r64(level + off.levelCount)
@@ -426,10 +449,28 @@ final class VKGameReader: ObservableObject {
 
         var out: [VKBox] = []
         var checked = 0
-        let lim = min(num, 128)
+        var charCount = 0
+        var camFound = false
+        let lim = min(num, 256)
         for i in 0..<lim {
             let a = r64(arr + UInt64(i) * 8)
             if !isPtr(a) { continue }
+            var nm = nameCache[a] ?? ""
+            if nm.isEmpty {
+                nm = fname(a, off.actorFName)
+                if !nm.isEmpty { nameCache[a] = nm }
+            }
+            if nm.isEmpty { continue }
+            let ln = nm.lowercased()
+            // 老 qz_proc 的按名字找：相机 / PlayerState / PlayerController / 人物
+            if ln.contains("playercameramanager") { camMgr = a; camFound = true; continue }
+            if ln.contains("playerstate") { continue }
+            if ln.contains("playercontroller") { if pc == 0 { pc = a }; continue }
+            let isChar = (ln.contains("stextra") && ln.contains("char")) || ln.contains("simplechar")
+                || ln.contains("trainplayerpawn") || ln.contains("chara")
+            if !isChar { continue }
+            charCount += 1
+
             let hp = rf(a + off.actorHP)
             let hpm = rf(a + off.actorHPMax)
             if !(hp > 0) || hp > 1e6 { continue }
@@ -445,14 +486,6 @@ final class VKGameReader: ObservableObject {
             let pz = rf(a + off.actorPos + 8)
             if !px.isFinite || !py.isFinite || !pz.isFinite { continue }
             if abs(px) > 1e6 || abs(py) > 1e6 || abs(pz) > 1e6 { continue }
-            var nm = nameCache[a] ?? ""
-            if nm.isEmpty {
-                nm = fname(a, off.actorFName)
-                if !nm.isEmpty { nameCache[a] = nm }
-            }
-            if nm.isEmpty { continue }
-            let ln = nm.lowercased()
-            if !(ln.contains("player") || ln.contains("character") || ln.contains("pawn") || ln.contains("chara")) { continue }
             checked += 1
             let pos = SIMD3<Double>(px, py, pz)
             let dist = sqrt((pos - camLoc).x * (pos - camLoc).x + (pos - camLoc).y * (pos - camLoc).y + (pos - camLoc).z * (pos - camLoc).z)
@@ -463,6 +496,39 @@ final class VKGameReader: ObservableObject {
             out.append(VKBox(id: "a\(a)", sx: sp.0 - w / 2, sy: sp.1 - h, w: w, h: h,
                              dist: dist, hp: hp, team: team, name: nm))
         }
+
+        // 相机：以名单里找到的 PlayerCameraManager 为准（FOV 20–150 校验）
+        if camFound {
+            let lx = rf(camMgr + off.camLoc), ly = rf(camMgr + off.camLoc + 4), lz = rf(camMgr + off.camLoc + 8)
+            let p = rf(camMgr + off.camRot), y = rf(camMgr + off.camRot + 4), f = rf(camMgr + off.camFov)
+            if lx.isFinite && ly.isFinite && lz.isFinite && f > 20 && f < 150 {
+                camLoc = SIMD3(lx, ly, lz); camPitch = p; camYaw = y; camFov = f
+            } else {
+                rlog("相机校验失败 cam=0x%llx loc=(%.1f,%.1f,%.1f) fov=%.1f", camMgr, lx, ly, lz, f)
+            }
+        }
+
+        // 判定：名单里 char>0 且找到相机 = 对局；否则大厅（MatchState 仅作辅助）
+        var msText = "?"
+        if isPtr(gameState) {
+            let ms = fname(gameState, off.gsMatchState)
+            if !ms.isEmpty && ms != "None" { msText = ms }
+        }
+        if charCount == 0 {
+            state = 1
+            boxes = []
+            line = String(format: "大厅（char=0 cam=%d gs=%@）", camFound ? 1 : 0, msText)
+            return
+        }
+        if !camFound {
+            state = 1
+            boxes = []
+            line = String(format: "有 char=%d 但没找到相机（gs=%@）", charCount, msText)
+            needWorld = true
+            return
+        }
+        state = 2
+        line = String(format: "对局中 · char=%d 框=%d gs=%@", charCount, out.count, msText)
         boxes = out
         if out.isEmpty && checked == 0 {
             rlog("扫描到 0 个敌人（actors=%ld）", num)
