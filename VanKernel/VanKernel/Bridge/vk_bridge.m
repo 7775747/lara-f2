@@ -13,6 +13,8 @@
 #include "libkrw.h"
 #include "offsets.h"
 #include "offsets_profile.h"
+#include <strings.h>
+#include <string.h>
 #include "vk_bridge.h"
 
 static char gVkStatus[256] = "idle";
@@ -84,6 +86,16 @@ int vk_kernel_start(void) {
 
 int vk_kernel_ready(void) {
     return krw_ctx()->ready ? 1 : 0;
+}
+
+int vk_kernel_stop(void) {
+    int wasReady = krw_ctx()->ready ? 1 : 0;
+    krw_fini();
+    gVkLastRc = 0;
+    snprintf(gVkLastStep, sizeof(gVkLastStep), "vk_kernel_stop");
+    printf("[vk][exit] vk_kernel_stop was_ready=%d krw_fini done\n", wasReady);
+    fflush(stdout);
+    return 0;
 }
 
 uint64_t vk_kernel_base(void) { return krw_ctx()->kernel_base; }
@@ -161,4 +173,115 @@ int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *
     inflateEnd(&zs);
     if (outLen) *outLen = n;
     return rc == Z_STREAM_END ? 0 : -3;
+}
+
+
+// ---------------------------------------------------------------------------
+// v1.0.4 读取层：allproc → 和平精英进程 → pmap → 读游戏内存
+// ---------------------------------------------------------------------------
+static int gVkGamePid = -1;
+static uint64_t gVkGamePmap = 0;
+static uint64_t gVkGameBase = 0;
+
+void vk_game_reset(void) { gVkGamePid = -1; gVkGamePmap = 0; gVkGameBase = 0; }
+
+int vk_game_proc_find(void) {
+    uint64_t ap = ksym("allproc");
+    if (!ap) return -1;
+    uint64_t p = 0;
+    if (kread64(ap, &p) != 0 || !p) return -1;
+    for (int i = 0; i < 1024; ++i) {
+        if (!lara_profile_is_kptr(p)) break;
+        char nm[33];
+        memset(nm, 0, sizeof(nm));
+        if (kread_buf(p + off_proc_p_name, nm, 16) != 0) break;
+        if (nm[0] && strcasestr(nm, "shadowtracker")) {
+            uint32_t pid = 0;
+            if (kread32(p + off_proc_p_pid, &pid) == 0 && pid > 0) {
+                gVkGamePid = (int)pid;
+                return gVkGamePid;
+            }
+        }
+        uint64_t nxt = 0;
+        if (kread64(p + off_proc_p_list_le_next, &nxt) != 0) break;
+        nxt = lara_profile_preserve_ptr(nxt);
+        if (!nxt || nxt == p || !lara_profile_is_kptr(nxt)) break;
+        p = nxt;
+    }
+    return -1;
+}
+
+uint64_t vk_game_pmap(void) {
+    if (!gVkGamePmap) {
+        if (gVkGamePid < 0 && vk_game_proc_find() < 0) return 0;
+        uint64_t pm = 0;
+        if (krw_pid_pmap((uint32_t)gVkGamePid, &pm) != 0 || !pm) return 0;
+        gVkGamePmap = pm;
+    }
+    return gVkGamePmap;
+}
+
+int vk_game_read(uint64_t va, void *buf, size_t len) {
+    uint64_t pm = vk_game_pmap();
+    if (!pm || !buf) return -1;
+    return krw_pid_read_in_pmap(pm, va, buf, len);
+}
+
+uint64_t vk_game_read64(uint64_t va) {
+    uint64_t v = 0;
+    if (vk_game_read(va, &v, 8) != 0) return 0;
+    return v;
+}
+
+// 游戏主程序 base：在 vm_map 里找 0xfeedfacf 的 Mach-O 头（主 image 是 64-bit mach-o）
+uint64_t vk_game_base(void) {
+    if (gVkGameBase) return gVkGameBase;
+    if (gVkGamePid < 0 && vk_game_proc_find() < 0) return 0;
+    uint64_t pm = vk_game_pmap();
+    if (!pm) return 0;
+    // 走 game proc 的 vm_map entry 链表：先取 task→vm_map→hdr→links
+    uint64_t proc = 0;
+    {
+        uint64_t ap = ksym("allproc");
+        uint64_t p = 0;
+        if (ap && kread64(ap, &p) == 0 && p) {
+            for (int i = 0; i < 1024 && lara_profile_is_kptr(p); ++i) {
+                char nm[33]; memset(nm, 0, sizeof nm);
+                if (kread_buf(p + off_proc_p_name, nm, 16) != 0) break;
+                uint32_t pid = 0;
+                kread32(p + off_proc_p_pid, &pid);
+                if (nm[0] && strcasestr(nm, "shadowtracker") && (int)pid == gVkGamePid) { proc = p; break; }
+                uint64_t nxt = 0;
+                if (kread64(p + off_proc_p_list_le_next, &nxt) != 0) break;
+                nxt = lara_profile_preserve_ptr(nxt);
+                if (!nxt || nxt == p || !lara_profile_is_kptr(nxt)) break;
+                p = nxt;
+            }
+        }
+    }
+    if (!proc) return 0;
+    uint64_t procro = 0;
+    if (kread64(proc + off_proc_p_proc_ro, &procro) != 0) return 0;
+    uint64_t task = 0;
+    if (kread64(procro + off_proc_ro_pr_task, &task) != 0) return 0;
+    uint64_t map = 0;
+    if (kread64(task + off_task_map, &map) != 0 || !map) return 0;
+    uint64_t hdr = 0;
+    if (kread64(map + gProfileExtra.vm_map_hdr, &hdr) != 0) return 0;
+    uint64_t ent = hdr;
+    for (int i = 0; i < 4096 && ent; ++i) {
+        uint64_t start = 0, end = 0;
+        if (kread64(ent + 0x10, &start) != 0 || kread64(ent + 0x18, &end) != 0) break;
+        if (start >= 0x100000000ULL && end > start && (end - start) >= 0x8000 && (end - start) <= 0x20000000ULL) {
+            uint32_t magic = 0;
+            if (vk_game_read(start, &magic, 4) == 0 && magic == 0xfeedfacf) {
+                gVkGameBase = start;
+                return start;
+            }
+        }
+        uint64_t nxt = 0;
+        if (kread64(ent + gProfileExtra.vm_map_entry_links_next, &nxt) != 0) break;
+        ent = nxt;
+    }
+    return 0;
 }
