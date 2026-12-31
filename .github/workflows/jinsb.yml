@@ -119,7 +119,7 @@ jobs:
           echo "APP=$APP"
           ls -l "$APP/jinsb"
           echo "VkEsp strings: $(strings "$APP/jinsb" | grep -c VkEsp)"
-          cp jinsb/Tweaks/VkEsp/VkEsp_Tweak.s VkEsp_Tweak.s
+          cp jinsb/jinsb/Tweaks/VkEsp/VkEsp_Tweak.s VkEsp_Tweak.s
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry jinsb.ipa Payload
           ls -l jinsb.ipa
