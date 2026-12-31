@@ -1,7 +1,7 @@
 import UIKit
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.0.10 —— 首页 = 刷入内核页
+//  Van-内核 v1.1.0 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -51,7 +51,7 @@ struct KernelHomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.0.10").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.1.0").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("复制日志") {
                 UIPasteboard.general.string = model.copyLogText(reader: reader)
@@ -161,6 +161,25 @@ struct KernelHomeView: View {
                 .foregroundColor(.orange)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+
+            Button {
+                model.tip = "上屏：解析 RemoteCall 布局…"
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let rc = qz_term_overlay_run()
+                    DispatchQueue.main.async {
+                        model.tip = rc == 0 ? "上屏：RemoteCall demo 成功（看屏幕）" : "上屏失败 rc=\(rc)（看日志/复制日志）"
+                    }
+                }
+            } label: {
+                Text("试上屏（RemoteCall demo）")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(model.ready ? 0.6 : 0.2)))
+            }
+            .buttonStyle(.plain)
+            .disabled(!model.ready)
 
             Button {
                 model.safeExit(reason: "手动") { reader.stop() }
