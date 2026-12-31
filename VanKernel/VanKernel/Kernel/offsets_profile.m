@@ -1315,6 +1315,11 @@ bool lara_profile_is_logical_kptr(uint64_t raw) {
 bool lara_profile_is_kernel_va(uint64_t raw) {
     if (!lara_profile_is_kptr(raw)) return false;
     uint64_t c = lara_profile_normalize_ptr(raw);
+    // v1.1.3: 42-bit 宽 VA 内核段 = 0xfffffe0000000000..0xfffffeffffffffff（含 kernel stack 0xfffffe8...）
+    //  —— L1ght VM_MIN_KERNEL/VM_MAX_KERNEL；profile 的 kernel_va_ranges 只到 0xfffffe8000000000。
+    // 注意：这里只放行地址范围，读取时 RCIOWorkerRead64 必须带 tag（不能 canonicalize）。
+    if (c >= 0xfffffe0000000000ULL && c <= 0xfffffeffffffffffULL) return true;
+    if (c >= 0xffffff8000000000ULL && c < 0xffffffff00000000ULL) return true;
     if (gProfileExtra.va_layout_valid && gProfileExtra.va_kernel_range_count > 0) {
         for (uint32_t i = 0; i < gProfileExtra.va_kernel_range_count; i++) {
             if (c >= gProfileExtra.va_kernel_lo[i] && c < gProfileExtra.va_kernel_hi[i])
