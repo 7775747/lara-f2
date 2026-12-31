@@ -1,0 +1,41 @@
+name: vankernel
+on:
+  workflow_dispatch:
+
+jobs:
+  build-vankernel:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Build VanKernel app
+        run: |
+          set -o pipefail
+          SCHEME=$(xcodebuild -list -project VanKernel/VanKernel.xcodeproj -json | python3 -c "import json,sys; print((json.load(sys.stdin)['project'].get('schemes') or ['VanKernel'])[0])")
+          echo "SCHEME=$SCHEME"
+          xcodebuild -project VanKernel/VanKernel.xcodeproj -scheme "$SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build_van CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Bundle offline profiles (lara signed offsets)
+        run: python3 tools/fetch_bundled_profiles.py build_van/Build/Products/Release-iphoneos
+      - name: Bundle device profiles (Terminus/Cyanide 全量机型表)
+        run: python3 tools/fetch_device_profiles.py build_van/Build/Products/Release-iphoneos
+      - name: Bundle offsets db (ios-offsets-db 27.x 全量偏移)
+        run: python3 tools/fetch_offsets_db.py build_van/Build/Products/Release-iphoneos
+      - name: Bundle RemoteCall profiles (L1ght 按 machine+build)
+        run: |
+          APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          mkdir -p "$APP/remotecall_profiles"
+          cp tools/data/remotecall_profiles.json.gz "$APP/remotecall_profiles/remotecall_profiles.json.gz"
+          ls -l "$APP/remotecall_profiles"
+      - name: Package IPA
+        run: |
+          APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry VanKernel.ipa Payload
+          ls -l VanKernel.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VanKernel
+          path: VanKernel.ipa
