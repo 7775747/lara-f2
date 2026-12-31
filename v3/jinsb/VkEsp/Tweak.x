@@ -25,7 +25,20 @@ static void vkesp_stop(void){ [gTimer invalidate]; gTimer=nil; if(gWin){gWin.hid
 
 static void vkesp_tick(void){
     kernel_run(^{
-        if(!gBase){ gBase = rd64(fc_proc()); /* TODO: base 取主 image —— 见 v1.0.10 vk_game_base 逻辑 */ }
+        if(!gBase){
+            // 主 image base：proc→proc_ro(0x18)→task(0x08)→map(0x28)→hdr(0x00)→entry(+0x10 start/+0x18 end,+0x08 next)
+            uint64_t proc=fc_proc();
+            uint64_t procro=proc?rd64(proc+0x18):0;
+            uint64_t task=procro?rd64(procro+0x8):0;
+            uint64_t map=task?rd64(task+0x28):0;
+            uint64_t ent=map?rd64(map+0x0):0;
+            for(int i=0;i<4096 && (ent>>40)==0xfffffeULL;i++){
+                uint64_t st=rd64(ent+0x10), en=rd64(ent+0x18);
+                if(en>st && (en-st)>=0x8000 && (en-st)<=0x20000000ULL && rd32(st)==0xfeedfacf){ gBase=st; break; }
+                uint64_t nx=rd64(ent+0x8); if(!nx||nx==ent) break; ent=nx;
+            }
+            rl_log(@"[ov] gBase=0x%llx (proc=0x%llx map=0x%llx)", gBase, proc, map);
+        }
         if(!gGnames && gBase) gGnames = rd64(gBase + 0x12886D28);
         uint64_t world = gBase ? rd64(gBase + 0x11CEA348) : 0;
         if(!world) { rl_log(@"[ov] GWorld=0 (%llx)", gBase); return; }
