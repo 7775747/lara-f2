@@ -19,9 +19,9 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
 
-      - name: Fetch jinsb (34306/jinsb main tarball)
+      - name: Fetch jinsb (34306/jinsb, pinned 077185f2)
         run: |
-          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/refs/heads/main
+          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/077185f2bfdc48d6b5462a85187e3c8b908e5bd3
           mkdir -p jinsb && tar -xzf /tmp/jinsb.tar.gz -C jinsb --strip-components=1
           ls jinsb | head
           test -f jinsb/jinsb.xcodeproj/project.pbxproj
@@ -33,6 +33,13 @@ jobs:
           cp v3/jinsb/VkEsp_src/Makefile    jinsb/tweak_sources/VkEsp/Makefile
           cp v3/jinsb/VkEsp_src/VkEsp.plist jinsb/tweak_sources/VkEsp/VkEsp.plist
           ls -l jinsb/tweak_sources/VkEsp
+
+      - name: Install Van UI (SceneDelegate / ViewController / PrefsUI)
+        run: |
+          cp v3/jinsb/ui/SceneDelegate.m  jinsb/jinsb/SceneDelegate.m
+          cp v3/jinsb/ui/ViewController.m jinsb/jinsb/ViewController.m
+          cp v3/jinsb/ui/PrefsUI.m        jinsb/jinsb/PrefsUI.m
+          ls -l jinsb/jinsb/SceneDelegate.m jinsb/jinsb/ViewController.m jinsb/jinsb/PrefsUI.m
 
       - name: Patch host_statistics64 count for SDK 26.2 (iOS 27 expects 0x68 words)
         run: |
@@ -64,25 +71,46 @@ jobs:
           print('patched host_statistics64 count for SDK 26.2')
           PY
 
-      - name: Register VkEsp (TweakRT default-on list + Prefs note)
+      - name: Register VkEsp (TweakRT default-on list + Prefs schema) + Van app name
         run: |
           python3 - <<'PY'
+          import plistlib
           p = 'jinsb/jinsb/TweakRT.m'
           s = open(p).read()
           old = 'static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay ";'
-          new = 'static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay VkEsp ";'
+          new = 'static NSString *const kTweaksOnByDefault = @" VkEsp ";'
           assert old in s, 'kTweaksOnByDefault line not found'
           open(p, 'w').write(s.replace(old, new, 1))
           p = 'jinsb/jinsb/Prefs.m'
           s = open(p).read()
           anchor = '        @"DuoMirror": @['
-          block = '        @"VkEsp": @[\n            NOTE(@"Van v3 ESP overlay: kernel read + W2S boxes drawn over SpringBoard."),\n        ],\n'
+          block = ('        @"VkEsp": @[\n'
+                   '            SW(@"box", @"方框", YES),\n'
+                   '            SW(@"name", @"名字", YES),\n'
+                   '            SW(@"hp", @"血条", YES),\n'
+                   '            SW(@"dist", @"距离", YES),\n'
+                   '            SW(@"line", @"射线", YES),\n'
+                   '            SW(@"alert", @"预警", NO),\n'
+                   '            SW(@"team", @"队色（敌绿 / 非敌黄）", YES),\n'
+                   '            SL(@"boxWidth", @"框线宽", 2, 1, 5, 0.5),\n'
+                   '            SL(@"lineWidth", @"线条粗细", 1.5, 1, 5, 0.5),\n'
+                   '            SL(@"hpWidth", @"血条宽", 3, 2, 8, 1),\n'
+                   '            SL(@"maxDist", @"最远距离 (m)", 200, 20, 500, 10),\n'
+                   '            SL(@"alertDist", @"预警距离 (m)", 30, 5, 100, 5),\n'
+                   '            NOTE(@"Van和平精英 · 内核绘制：开关与样式即时生效。"),\n'
+                   '        ],\n')
           assert anchor in s, 'Prefs anchor not found'
           if '@"VkEsp"' not in s:
               open(p, 'w').write(s.replace(anchor, block + anchor, 1))
+          p = 'jinsb/jinsb/Info.plist'
+          d = plistlib.load(open(p, 'rb'))
+          d['CFBundleDisplayName'] = 'Van'
+          d['CFBundleName'] = 'Van'
+          plistlib.dump(d, open(p, 'wb'))
           PY
           grep -n "kTweaksOnByDefault" jinsb/jinsb/TweakRT.m
-          grep -n "VkEsp" jinsb/jinsb/Prefs.m
+          grep -n "VkEsp" jinsb/jinsb/Prefs.m | head -4
+          grep -A1 "CFBundleDisplayName" jinsb/jinsb/Info.plist
 
       - name: Compile VkEsp Tweak.x to arm64e asm + tweak_asm.py
         run: |
@@ -114,12 +142,41 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER=com.34306.jinsb \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
-      - name: Verify + package IPA
+      - name: Make fat binary (arm64e + arm64e.x1) and package IPA
         run: |
+          set -e
           APP=$(find jinsb/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          echo "APP=$APP"
-          ls -l "$APP/jinsb"
-          echo "VkEsp strings: $(strings "$APP/jinsb" | grep -c VkEsp)"
+          X="$APP/jinsb"
+          echo "APP=$APP"; ls -l "$X"
+          cp "$X" /tmp/jinsb.arm64e; cp "$X" /tmp/jinsb.x1
+          python3 - /tmp/jinsb.x1 <<'PY'
+          import sys, struct
+          p = sys.argv[1]; d = bytearray(open(p, 'rb').read())
+          assert struct.unpack_from('<II', d, 0) == (0xfeedfacf, 0x100000c), 'not a thin arm64 Mach-O'
+          sub = struct.unpack_from('<I', d, 8)[0]; assert sub & 0xffffff == 2, 'not arm64e'
+          struct.pack_into('<I', d, 8, (sub & 0xff000000) | 12); open(p, 'wb').write(d)
+          print('x1 slice subtype patched to 12')
+          PY
+          lipo -create /tmp/jinsb.arm64e /tmp/jinsb.x1 -output "$X"
+          rm -f /tmp/jinsb.arm64e /tmp/jinsb.x1
+          echo "lipo -archs: $(lipo -archs "$X")"
+          python3 - "$X" <<'PY'
+          import sys, struct
+          b = open(sys.argv[1], 'rb').read()
+          magic, n = struct.unpack_from('>II', b, 0)
+          e = '>'
+          if magic == 0xbebafeca: e = '<'; magic, n = struct.unpack_from('<II', b, 0)
+          print('fat magic', hex(magic), 'archs', n)
+          assert magic == 0xcafebabe and n == 2, 'not a 2-slice fat binary'
+          subs = []
+          for i in range(n):
+              ct, cs, o, sz, al = struct.unpack_from(e + 'iiIII', b, 8 + i * 20)
+              print('  cputype', hex(ct), 'cpusubtype', cs & 0xffffff, 'offset', o, 'size', sz)
+              subs.append(cs & 0xffffff)
+          assert sorted(subs) == [2, 12], 'missing arm64e.x1 slice'
+          print('fat ok: subtype 2 + 12')
+          PY
+          echo "VkEsp strings: $(strings "$X" | grep -c VkEsp)"
           cp jinsb/jinsb/Tweaks/VkEsp/VkEsp_Tweak.s VkEsp_Tweak.s
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry jinsb.ipa Payload
@@ -127,7 +184,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: jinsb-v3-S3
+          name: jinsb-v3-S3b
           path: |
             jinsb.ipa
             VkEsp_Tweak.s
