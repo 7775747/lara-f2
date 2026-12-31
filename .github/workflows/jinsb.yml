@@ -19,9 +19,9 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
 
-      - name: Fetch jinsb (34306/jinsb, pinned 077185f2)
+      - name: Fetch jinsb (34306/jinsb, pinned d1157e7c)
         run: |
-          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/077185f2bfdc48d6b5462a85187e3c8b908e5bd3
+          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/d1157e7ccbe0d383ca7b37b52d8e255390ffac27
           mkdir -p jinsb && tar -xzf /tmp/jinsb.tar.gz -C jinsb --strip-components=1
           ls jinsb | head
           test -f jinsb/jinsb.xcodeproj/project.pbxproj
@@ -40,6 +40,17 @@ jobs:
           cp v3/jinsb/ui/ViewController.m jinsb/jinsb/ViewController.m
           cp v3/jinsb/ui/PrefsUI.m        jinsb/jinsb/PrefsUI.m
           ls -l jinsb/jinsb/SceneDelegate.m jinsb/jinsb/ViewController.m jinsb/jinsb/PrefsUI.m
+
+      - name: Trim jinsb S4 - delete built-in tweaks and source tweaks, keep only VkEsp
+        run: |
+          set -e
+          rm -rf jinsb/jinsb/Tweaks/2nd jinsb/jinsb/Tweaks/Atria jinsb/jinsb/Tweaks/Cylinder jinsb/jinsb/Tweaks/Dock5 jinsb/jinsb/Tweaks/DuoMirror jinsb/jinsb/Tweaks/MilkyWay jinsb/jinsb/Tweaks/NetHUD
+          rm -rf jinsb/jinsb/Cylinder
+          rm -rf jinsb/tweak_sources/2nd jinsb/tweak_sources/Atria jinsb/tweak_sources/Cylinder jinsb/tweak_sources/Dock5 jinsb/tweak_sources/DuoMirror jinsb/tweak_sources/MilkyWay jinsb/tweak_sources/NetHUD
+          printf '{"name":"jinsb","packages":[]}\n' > jinsb/jinsb/default_source.json
+          echo "Tweaks left:"; ls jinsb/jinsb/Tweaks
+          echo "default_source:"; cat jinsb/jinsb/default_source.json
+          grep -rn "Cylinder" jinsb/jinsb/*.m jinsb/jinsb/*.h | grep -v "^jinsb/jinsb/Prefs.m" || true
 
       - name: Patch host_statistics64 count for SDK 26.2 (iOS 27 expects 0x68 words)
         run: |
@@ -71,7 +82,7 @@ jobs:
           print('patched host_statistics64 count for SDK 26.2')
           PY
 
-      - name: Register VkEsp (TweakRT default-on list + Prefs schema) + Van app name
+      - name: Register VkEsp + Van app name + VkEsp prefs (S4)
         run: |
           python3 - <<'PY'
           import plistlib
@@ -80,61 +91,100 @@ jobs:
           old = 'static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay ";'
           new = 'static NSString *const kTweaksOnByDefault = @" VkEsp ";'
           assert old in s, 'kTweaksOnByDefault line not found'
-          open(p, 'w').write(s.replace(old, new, 1))
+          s = s.replace(old, new, 1)
+          old = 'static NSString *const kTweaksForDuo = @" DuoMirror Dock5 ", *const kTweaksForBar = @" ";'
+          new = 'static NSString *const kTweaksForDuo = @" ", *const kTweaksForBar = @" ";'
+          assert old in s, 'kTweaksForDuo line not found'
+          s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+
           p = 'jinsb/jinsb/Prefs.m'
           s = open(p).read()
-          anchor = '        @"DuoMirror": @['
-          block = ('        @"VkEsp": @[\n'
-                   '            SW(@"box", @"方框", YES),\n'
-                   '            SW(@"name", @"名字", YES),\n'
-                   '            SW(@"hp", @"血条", YES),\n'
-                   '            SW(@"dist", @"距离", YES),\n'
-                   '            SW(@"line", @"射线", YES),\n'
-                   '            SW(@"alert", @"预警", NO),\n'
-                   '            SW(@"team", @"队色（敌绿 / 非敌黄）", YES),\n'
-                   '            SL(@"boxWidth", @"框线宽", 2, 1, 5, 0.5),\n'
-                   '            SL(@"lineWidth", @"线条粗细", 1.5, 1, 5, 0.5),\n'
-                   '            SL(@"hpWidth", @"血条宽", 3, 2, 8, 1),\n'
-                   '            SL(@"maxDist", @"最远距离 (m)", 200, 20, 500, 10),\n'
-                   '            SL(@"alertDist", @"预警距离 (m)", 30, 5, 100, 5),\n'
-                   '            NOTE(@"Van和平精英 · 内核绘制：开关与样式即时生效。"),\n'
-                   '        ],\n')
-          assert anchor in s, 'Prefs anchor not found'
-          if '@"VkEsp"' not in s:
-              open(p, 'w').write(s.replace(anchor, block + anchor, 1))
+          s = s.replace('NSArray<NSString *> *jinsb_cylinder_options(void);     // Cylinder/CylinderDriver.m\n', '')
+          i = s.index('static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {')
+          j = s.index('\n}\n', s.index('return schema;', i)) + 3
+          schema = """static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
+              static NSDictionary *schema; static dispatch_once_t once;
+              dispatch_once(&once, ^{ schema = @{
+                  @"VkEsp": @[
+                      SW(@"box", @"框", YES),
+                      SW(@"name", @"名字", YES),
+                      SW(@"hp", @"血量", YES),
+                      SW(@"dist", @"距离", YES),
+                      SW(@"line", @"射线", YES),
+                      SW(@"alert", @"预警", NO),
+                      SW(@"team", @"队色（敌主题色 / 非敌黄）", YES),
+                      SW(@"stroke", @"描边（黑边衬底）", YES),
+                      CH(@"shape", @"框形状", @"方框", @"方框", @"四角", @"圆角"),
+                      CH(@"theme", @"主题色", @"荧光绿", @"荧光绿", @"冰蓝", @"电紫", @"琥珀"),
+                      CH(@"frame", @"框材质", @"实线", @"实线", @"霓虹", @"玻璃", @"双线"),
+                      SL(@"boxWidth", @"线宽", 2, 0.5, 4, 0.5),
+                      SL(@"opacity", @"透明度 (%)", 100, 20, 100, 5),
+                      SL(@"fontSize", @"字号", 13, 8, 20, 1),
+                      CH(@"hpStyle", @"血量样式", @"百分比", @"百分比", @"圆环", @"分段"),
+                      CH(@"hpColor", @"血量颜色", @"绿", @"红", @"绿", @"黄", @"蓝", @"白"),
+                      SL(@"hpWidth", @"血量粗细", 3, 1, 6, 0.5),
+                      SL(@"hpOpacity", @"血量透明度 (%)", 100, 20, 100, 5),
+                      CH(@"scanFps", @"扫描帧率", @"30 帧", @"30 帧", @"60 帧", @"120 帧"),
+                      SL(@"lineWidth", @"射线粗细", 1.5, 1, 5, 0.5),
+                      SL(@"maxDist", @"最远距离 (m)", 200, 20, 500, 20),
+                      SL(@"alertDist", @"预警距离 (m)", 30, 5, 100, 5),
+                      NOTE(@"Van和平精英 · 内核绘制：开关与样式即时生效。"),
+                  ],
+              }; });
+              return schema;
+          }
+          """
+          s = s[:i] + schema + s[j:]
+          open(p, 'w').write(s)
+
           p = 'jinsb/jinsb/Info.plist'
           d = plistlib.load(open(p, 'rb'))
           d['CFBundleDisplayName'] = 'Van'
           d['CFBundleName'] = 'Van'
           plistlib.dump(d, open(p, 'wb'))
           PY
-          grep -n "kTweaksOnByDefault" jinsb/jinsb/TweakRT.m
+          grep -n "kTweaksOnByDefault\|kTweaksForDuo" jinsb/jinsb/TweakRT.m
           grep -n "VkEsp" jinsb/jinsb/Prefs.m | head -4
+          grep -c "Cylinder" jinsb/jinsb/Prefs.m || true
           grep -A1 "CFBundleDisplayName" jinsb/jinsb/Info.plist
 
-      - name: Patch Kernel + Prefs for S3c (game proc / pmap user read / preview bridge)
+      - name: Patch Kernel + Prefs for S4 (multi-strategy game read + selftest + preview bridge)
         run: |
           python3 - <<'PY'
           # Kernel.h declarations
           p = 'jinsb/jinsb/Kernel.h'
           s = open(p).read()
           if 'fc_proc_by_pid' not in s:
-              s += ('\n// Van S3c: game process (allproc) + pmap-based user memory read\n'
+              s += ('\n// Van S4: game process (multi-strategy attach) + user memory read + selftest\n'
                     'uint64_t fc_proc_by_pid(int32_t pid);\n'
+                    'int fc_pid_list(int32_t *out, int max);\n'
                     'int fc_game_attach(int32_t pid);\n'
+                    'int fc_game_attach_variant(void);\n'
                     'int fc_game_kread(uint64_t va, void *out, uint32_t size);\n'
-                    'uint64_t fc_game_base(void);\n')
+                    'int fc_game_kwrite(uint64_t va, const void *src, uint32_t size);\n'
+                    'uint64_t fc_game_base(void);\n'
+                    'uint64_t fc_game_base_next(void);\n'
+                    'int fc_game_base_count(void);\n'
+                    'NSString *van_kernel_selftest(void);\n'
+                    'NSString *van_kernel_selftest_last(void);\n'
+                    'int fc_van_selftest_in_session(void);\n')
               open(p, 'w').write(s)
 
           p = 'jinsb/jinsb/Kernel.m'
           s = open(p).read()
           if 'fc_game_attach' not in s:
               s += r"""
-          // ---------------- Van S3c: game proc (allproc) + aperture + pmap user read ----------------
+          // ---------------- Van S4: game proc (multi-strategy attach) + aperture + pmap user read ----------------
           extern int krw_van_aperture(uint64_t *table, uint64_t *count);
+          extern const void *_dyld_get_shared_cache_range(size_t *length);
           static uint64_t gVanGameMap, gVanGamePmap, gVanApertureTable, gVanApertureCount;
           static uint64_t gVanPgVa[32], gVanPgPage[32];
           static int gVanPgNext;
+          static int gVanAttachVariant = -1;
+          static int gVanVariantWins[4];
+          static uint64_t gVanBases[8];
+          static int gVanBaseCount, gVanBaseSkip;
 
           uint64_t fc_proc_by_pid(int32_t want) {
               uint64_t p = 0;
@@ -152,24 +202,22 @@ jobs:
               return 0;
           }
 
-          int fc_game_attach(int32_t pid) {
-              uint64_t proc = fc_proc_by_pid(pid);
-              if (!proc) return -1;
-              uint64_t ro = 0, task = 0, map = 0, pmap = 0;
-              if (fc_kread(proc + gLayout.procROOffset, &ro, 8)) return -2;
-              ro = fc_strip(ro); if (!kptr(ro)) return -3;
-              if (fc_kread(ro + 0x8, &task, 8)) return -4;
-              task = fc_strip(task); if (!kptr(task)) return -5;
-              if (fc_kread(task + 0x28, &map, 8)) return -6;
-              map = fc_strip(map); if (!kptr(map)) return -7;
-              if (fc_kread(map + 0x58, &pmap, 8)) return -8;
-              pmap = fc_strip(pmap); if (!kptr(pmap)) return -9;
-              uint64_t tbl = 0, cnt = 0;
-              if (krw_van_aperture(&tbl, &cnt) != 0 || !tbl || !cnt) return -10;
-              gVanGameMap = map; gVanGamePmap = pmap; gVanApertureTable = tbl; gVanApertureCount = cnt;
-              for (int i = 0; i < 32; i++) { gVanPgVa[i] = 0; gVanPgPage[i] = 0; }
-              gVanPgNext = 0;
-              return 0;
+          // every pid of allproc, newest first (0 = none)
+          int fc_pid_list(int32_t *out, int max) {
+              if (!gLayout.allproc || !out || max <= 0) return 0;
+              uint64_t p = 0;
+              if (fc_kread(gLayout.allproc + gInfo.kernelSlide, &p, 8)) return 0;
+              int n = 0;
+              for (int i = 0; i < 4096 && n < max; i++) {
+                  p = fc_strip(p);
+                  if (!kptr(p)) break;
+                  uint64_t next = 0; int32_t pid = -1;
+                  if (fc_kread(p, &next, 8) || fc_kread(p + gLayout.procPidOffset, &pid, 4)) break;
+                  if (pid > 0) out[n++] = pid;
+                  if (next == p) break;
+                  p = next;
+              }
+              return n;
           }
 
           static uint64_t fc_van_ptov(uint64_t pa) {
@@ -193,25 +241,35 @@ jobs:
               return 0;
           }
 
-          static uint64_t fc_van_page(uint64_t page) {
-              for (int i = 0; i < 32; i++) if (gVanPgPage[i] == page && gVanPgVa[i]) return gVanPgVa[i];
-              uint64_t root = 0;
-              if (fc_kread(gVanGamePmap, &root, 8)) return 0;
-              root = fc_strip(root);
-              if (!kptr(root)) return 0;
-              uint64_t table = root, leaf = 0;
+          static uint64_t fc_van_walk_page(uint64_t page, uint64_t table) {
+              uint64_t leaf = 0;
               for (int level = 0; level < 3; level++) {
                   uint64_t idx = (page >> (level == 0 ? 36 : level == 1 ? 25 : 14)) & 0x7ff;
                   if (fc_kread(table + idx * 8, &leaf, 8)) return 0;
                   if ((leaf & 3) != 3) return 0;
                   if (level < 2) {
-            uint64_t tva = fc_van_ptov(leaf & 0x0000ffffffffc000ULL);
-            if (!tva || !kptr(tva)) return 0;
-            table = tva;
+                      uint64_t tva = fc_van_ptov(leaf & 0x0000ffffffffc000ULL);
+                      if (!tva || !kptr(tva)) return 0;
+                      table = tva;
                   }
               }
               uint64_t alias = fc_van_ptov(leaf & 0x0000ffffffffc000ULL);
               if (!alias || !kptr(alias)) return 0;
+              return alias;
+          }
+
+          static uint64_t fc_van_page(uint64_t page) {
+              for (int i = 0; i < 32; i++) if (gVanPgPage[i] == page && gVanPgVa[i]) return gVanPgVa[i];
+              uint64_t rootVA = 0, rootPA = 0, alias = 0;
+              if (!fc_kread(gVanGamePmap, &rootVA, 8) && !fc_kread(gVanGamePmap + 8, &rootPA, 8)) {
+                  rootVA = fc_strip(rootVA); rootPA = fc_strip(rootPA);
+                  if (kptr(rootVA)) alias = fc_van_walk_page(page, rootVA);
+                  if (!alias && rootPA) {
+                      uint64_t t = fc_van_ptov(rootPA & 0x0000ffffffffc000ULL);
+                      if (t && kptr(t)) alias = fc_van_walk_page(page, t);
+                  }
+              }
+              if (!alias) return 0;
               gVanPgPage[gVanPgNext] = page; gVanPgVa[gVanPgNext] = alias;
               gVanPgNext = (gVanPgNext + 1) & 31;
               return alias;
@@ -233,25 +291,178 @@ jobs:
               return 0;
           }
 
-          uint64_t fc_game_base(void) {
-              if (!gVanGameMap) return 0;
+          // A page every process has: the dyld shared cache. The walk only succeeds when pmap really is the game's page table.
+          static int fc_van_probe(void) {
+              size_t len = 0;
+              const void *sc = _dyld_get_shared_cache_range(&len);
+              if (!sc || len < 0x8000) return 0;
+              uint64_t va = (((uint64_t)(uintptr_t)sc) + 0x4000) & ~0x3fffULL;
+              return fc_van_page(va) != 0;
+          }
+
+          // variant 0: ro+0x8 task, task+0x28 map, map+0x58 pmap  (the layout the socket carrier preflight uses)
+          // variant 1: task+0x20 map, map+0x50 pmap               (older offsets)
+          // variant 2: ro+0x10 task, task+0x28 map, map+0x58 pmap
+          static int fc_van_attach_variant(int32_t pid, int variant) {
+              uint64_t proc = fc_proc_by_pid(pid);
+              if (!proc) return -1;
+              uint64_t ro = 0, task = 0, map = 0, pmap = 0;
+              if (fc_kread(proc + gLayout.procROOffset, &ro, 8)) return -2;
+              ro = fc_strip(ro); if (!kptr(ro)) return -3;
+              if (fc_kread(ro + (variant == 2 ? 0x10 : 0x8), &task, 8)) return -4;
+              task = fc_strip(task); if (!kptr(task)) return -5;
+              if (fc_kread(task + (variant == 1 ? 0x20 : 0x28), &map, 8)) return -6;
+              map = fc_strip(map); if (!kptr(map)) return -7;
+              if (fc_kread(map + (variant == 1 ? 0x50 : 0x58), &pmap, 8)) return -8;
+              pmap = fc_strip(pmap); if (!kptr(pmap)) return -9;
+              // page-table root pair: VA and PA of the same 16 KiB page (what krw_socket's preflight checks)
+              uint64_t rootVA = 0, rootPA = 0;
+              if (fc_kread(pmap, &rootVA, 8) || fc_kread(pmap + 8, &rootPA, 8)) return -10;
+              rootVA = fc_strip(rootVA); rootPA = fc_strip(rootPA);
+              if (!rootPA || !kptr(rootVA) || ((rootVA ^ rootPA) & 0x3fffULL)) return -11;
+              uint64_t tbl = 0, cnt = 0;
+              if (krw_van_aperture(&tbl, &cnt) != 0 || !tbl || !cnt) return -12;
+              gVanGameMap = map; gVanGamePmap = pmap; gVanApertureTable = tbl; gVanApertureCount = cnt;
+              for (int i = 0; i < 32; i++) { gVanPgVa[i] = 0; gVanPgPage[i] = 0; }
+              gVanPgNext = 0;
+              if (!fc_van_probe()) return -13;
+              return 0;
+          }
+
+          int fc_game_attach(int32_t pid) {
+              int order[4]; int n = 0;
+              if (gVanAttachVariant >= 0) order[n++] = gVanAttachVariant;
+              for (int v = 0; v < 3; v++) { int dup = 0; for (int i = 0; i < n; i++) if (order[i] == v) dup = 1; if (!dup) order[n++] = v; }
+              int rc = -1;
+              for (int i = 0; i < n; i++) {
+                  int v = order[i];
+                  rc = fc_van_attach_variant(pid, v);
+                  if (rc == 0) { gVanAttachVariant = v; gVanVariantWins[v]++; gVanBaseCount = 0; gVanBaseSkip = 0; return 0; }
+                  if (v != gVanAttachVariant || i == n - 1) L(@"[ov] attach variant %d rc=%d", v, rc);
+              }
+              return rc;
+          }
+          int fc_game_attach_variant(void) { return gVanAttachVariant; }
+
+          static uint64_t fc_van_main_candidate(uint64_t st) {
+              uint32_t hdr[4] = {0, 0, 0, 0};
+              if (fc_game_kread(st, hdr, 16)) return 0;
+              if (hdr[0] != 0xfeedfacf) return 0;      // MH_MAGIC_64
+              if (hdr[1] != 0x0100000c) return 0;      // CPU_TYPE_ARM64
+              if (hdr[3] != 2) return 0;               // MH_EXECUTE
+              return st;
+          }
+
+          static void fc_van_scan_dir(int dir) {
+              if (!gVanGameMap) return;
               uint64_t ent = 0;
-              if (fc_kread(gVanGameMap + 8, &ent, 8)) return 0;
+              if (fc_kread(gVanGameMap + (dir ? 0x10 : 0x08), &ent, 8)) return;
               ent = fc_strip(ent);
-              for (int i = 0; i < 4096 && kptr(ent); i++) {
+              for (int i = 0; i < 4096 && kptr(ent) && gVanBaseCount < 8; i++) {
                   uint64_t st = 0, en = 0, nx = 0;
                   if (fc_kread(ent + 0x10, &st, 8) || fc_kread(ent + 0x18, &en, 8)) break;
-                  if (st >= 0x100000000ULL && (st >> 40) == 0 && en > st && (en - st) >= 0x8000 && (en - st) <= 0x20000000ULL) {
-            uint32_t magic = 0;
-            if (fc_game_kread(st, &magic, 4) == 0 && magic == 0xfeedfacf) return st;
+                  if (st >= 0x100000000ULL && (st >> 40) == 0 && en > st && (en - st) >= 0x8000 && (en - st) <= 0x20000000ULL && (st & 0x3fffULL) == 0) {
+                      if (fc_van_main_candidate(st)) {
+                          int dup = 0; for (int k = 0; k < gVanBaseCount; k++) if (gVanBases[k] == st) dup = 1;
+                          if (!dup) gVanBases[gVanBaseCount++] = st;
+                      }
                   }
-                  if (fc_kread(ent + 0x08, &nx, 8)) break;
+                  if (fc_kread(ent + (dir ? 0x00 : 0x08), &nx, 8)) break;
                   nx = fc_strip(nx);
                   if (!nx || nx == ent) break;
                   ent = nx;
               }
+          }
+          static void fc_van_collect_bases(void) {
+              gVanBaseCount = 0;
+              fc_van_scan_dir(0);
+              if (gVanBaseCount == 0) fc_van_scan_dir(1);       // 反向兜底
+          }
+          int fc_game_base_count(void) { if (!gVanBaseCount) fc_van_collect_bases(); return gVanBaseCount; }
+          uint64_t fc_game_base(void) {
+              if (!gVanBaseCount) fc_van_collect_bases();
+              if (!gVanBaseCount) return 0;
+              if (gVanBaseSkip < 0 || gVanBaseSkip >= gVanBaseCount) gVanBaseSkip = 0;
+              return gVanBases[gVanBaseSkip];
+          }
+          uint64_t fc_game_base_next(void) {
+              if (!gVanBaseCount) fc_van_collect_bases();
+              if (gVanBaseCount <= 1) return 0;
+              gVanBaseSkip = (gVanBaseSkip + 1) % gVanBaseCount;
+              return gVanBases[gVanBaseSkip];
+          }
+
+          int fc_game_kwrite(uint64_t va, const void *src, uint32_t size) {
+              if (!gVanGamePmap || !src || !size) return -1;
+              if (va < 0x100000000ULL || (va >> 40) != 0) return -2;
+              const uint8_t *s = (const uint8_t *)src; uint32_t done = 0;
+              while (done < size) {
+                  uint64_t cur = va + done, page = cur & ~0x3fffULL;
+                  uint64_t alias = fc_van_page(page);
+                  if (!alias) return -3;
+                  uint32_t off = (uint32_t)(cur & 0x3fff), n = 0x4000 - off;
+                  if (n > size - done) n = size - done;
+                  if (krw_kwritebuf(alias + off, s + done, n) != KRWStatusOK) return -4;
+                  done += n;
+              }
               return 0;
           }
+
+          // ---------------- Van S4: kernel self test (kread 魔数 / kwrite 写回 / KASLR slide / socket 载体) ----------------
+          static NSString *gVanKsTest;
+          static void van_kstest_kwrite(NSMutableString *out) {
+              uint64_t keepMap = gVanGameMap, keepPmap = gVanGamePmap, keepTbl = gVanApertureTable, keepCnt = gVanApertureCount;
+              uint64_t keepPage[32], keepVa[32];
+              memcpy(keepPage, gVanPgPage, sizeof(keepPage)); memcpy(keepVa, gVanPgVa, sizeof(keepVa));
+              int keepNext = gVanPgNext, keepVar = gVanAttachVariant, keepBC = gVanBaseCount, keepBS = gVanBaseSkip;
+              volatile uint64_t probe = 0x1122334455667788ULL;
+              uint64_t want = 0x8877665544332211ULL;
+              BOOL ok = NO; NSString *why = nil;
+              int rc = fc_game_attach(getpid());
+              if (rc != 0) why = [NSString stringWithFormat:@"自进程 attach rc=%d", rc];
+              else if (fc_game_kwrite((uint64_t)(uintptr_t)&probe, &want, 8) != 0) why = @"kwrite 失败";
+              else if (probe == want) ok = YES;
+              else why = [NSString stringWithFormat:@"读回 0x%llx", (unsigned long long)probe];
+              if (ok) { uint64_t orig = 0x1122334455667788ULL; fc_game_kwrite((uint64_t)(uintptr_t)&probe, &orig, 8); }
+              gVanGameMap = keepMap; gVanGamePmap = keepPmap; gVanApertureTable = keepTbl; gVanApertureCount = keepCnt;
+              memcpy(gVanPgPage, keepPage, sizeof(keepPage)); memcpy(gVanPgVa, keepVa, sizeof(keepVa));
+              gVanPgNext = keepNext; gVanAttachVariant = keepVar; gVanBaseCount = keepBC; gVanBaseSkip = keepBS;
+              [out appendFormat:@"kwrite 写回：%@ %@\n", ok ? @"✅" : @"❌", ok ? @"写入 0x8877665544332211 读回一致" : (why ?: @"失败")];
+          }
+          static void van_kstest_lines(NSMutableString *out) {
+              uint32_t magic = 0; int r1 = fc_kread(gInfo.kernelBase, &magic, 4);
+              BOOL ok1 = (r1 == 0 && magic == 0xfeedfacf);
+              [out appendFormat:@"kread 魔数：%@ %@\n", ok1 ? @"✅" : @"❌",
+                  ok1 ? [NSString stringWithFormat:@"0x%08x @0x%llx", magic, gInfo.kernelBase] : [NSString stringWithFormat:@"rc=%d magic=0x%08x", r1, magic]];
+              @try { van_kstest_kwrite(out); } @catch (id e) { [out appendFormat:@"kwrite 写回：❌ %@\n", e]; }
+              uint64_t p = 0; int r3 = gLayout.allproc ? fc_kread(gLayout.allproc + gInfo.kernelSlide, &p, 8) : -1;
+              BOOL ok3 = (gInfo.kernelSlide != 0 && r3 == 0 && kptr(fc_strip(p)));
+              [out appendFormat:@"KASLR slide：%@ slide=0x%llx base=0x%llx%@\n", ok3 ? @"✅" : @"❌", gInfo.kernelSlide, gInfo.kernelBase, fc_kernel_39bit() ? @" (39bit)" : @" (47bit)"];
+              BOOL sock = krw_ext_socket_carrier() != 0;
+              [out appendFormat:@"内核载体：%@ %@\n", sock ? @"✅" : @"⚠️", sock ? @"socket 直写" : @"ANE 载体（bulk 读）"];
+          }
+          static void van_selftest_hook(void) {
+              NSMutableString *o = [NSMutableString string];
+              @try { van_kstest_lines(o); } @catch (id e) { [o appendFormat:@"自检异常：%@\n", e]; }
+              gVanKsTest = [o copy];
+              L(@"[ov] [SELFTEST]\n%@", gVanKsTest);
+          }
+          // 自己开一个内核会话做自检（注入前）
+          NSString *van_kernel_selftest(void) {
+              gVanKsTest = nil;
+              int rc = kernel_run(van_selftest_hook);
+              if (rc != 0 && !gVanKsTest) return [NSString stringWithFormat:@"❌ 内核会话未就绪：%@", krw_last_error() ?: @"未知"];
+              return gVanKsTest ?: @"❌ 无结果";
+          }
+          // 在插件已有的内核会话里做自检（注入后，由 Tweak 调）
+          int fc_van_selftest_in_session(void) {
+              NSMutableString *o = [NSMutableString string];
+              @try { van_kstest_lines(o); } @catch (id e) { [o appendFormat:@"自检异常：%@\n", e]; }
+              gVanKsTest = [o copy];
+              L(@"[ov] [SELFTEST]\n%@", gVanKsTest);
+              return 0;
+          }
+          NSString *van_kernel_selftest_last(void) { return gVanKsTest; }
           """
               open(p, 'w').write(s)
 
@@ -290,8 +501,9 @@ jobs:
           NSString *van_preview_get(void) { pthread_mutex_lock(&gVanPreviewLock); NSString *s = gVanPreview; pthread_mutex_unlock(&gVanPreviewLock); return s; }
           """
               open(p, 'w').write(s)
-          print('patched Kernel/Prefs for S3c')
+          print('patched Kernel/Prefs for S4')
           PY
+          grep -n "fc_game_attach\|van_kernel_selftest" jinsb/jinsb/Kernel.h | head -6
 
       - name: Compile VkEsp Tweak.x to arm64e asm + tweak_asm.py
         run: |
@@ -365,7 +577,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: jinsb-v3-S3c
+          name: jinsb-v3-S4
           path: |
             jinsb.ipa
             VkEsp_Tweak.s
