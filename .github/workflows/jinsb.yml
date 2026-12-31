@@ -111,6 +111,7 @@ jobs:
           cd jinsb
           xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Release -sdk iphoneos \
             -derivedDataPath build ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.34306.jinsb \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
       - name: Verify + package IPA
