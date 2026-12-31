@@ -11,6 +11,8 @@
 #include <string.h>
 #include <math.h>
 #include <sys/sysctl.h>
+#include <errno.h>
+#include <dlfcn.h>
 
 extern void van_preview_set(NSString *json);
 
@@ -57,21 +59,100 @@ static int isChar(NSString *n){
     NSString *l = n.lowercaseString;
     return ([l containsString:@"stextra"] && [l containsString:@"char"]) || [l containsString:@"simplechar"] || [l containsString:@"trainplayerpawn"] || [l containsString:@"chara"];
 }
-static int32_t vkesp_find_game_pid(void) {
-    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
-    size_t len = 0;
-    if (sysctl(mib, 4, NULL, &len, NULL, 0) != 0 || len == 0) return -1;
-    struct kinfo_proc *kp = (struct kinfo_proc *)malloc(len);
-    if (!kp) return -1;
-    int32_t found = -1;
-    if (sysctl(mib, 4, kp, &len, NULL, 0) == 0) {
-        int n = (int)(len / sizeof(*kp));
-        for (int i = 0; i < n; i++) {
-            if (strcasestr(kp[i].kp_proc.p_comm, "shadowtracker")) { found = kp[i].kp_proc.p_pid; break; }
+// LSApplicationWorkspace 兜底（SpringBoard 代理）
+@interface NSObject (VanLS)
++ (id)defaultWorkspace;
+- (id)applicationWithBundleIdentifier:(NSString *)bundle;
+- (id)processState;
+- (int)pid;
+@end
+
+static int32_t vkesp_pid_from_libproc(void) {
+    int (*listpids)(void *, int) = (int (*)(void *, int))dlsym(RTLD_DEFAULT, "proc_listallpids");
+    int (*pidpath)(int, void *, uint32_t) = (int (*)(int, void *, uint32_t))dlsym(RTLD_DEFAULT, "proc_pidpath");
+    if (!listpids || !pidpath) {
+        void *h = dlopen("/usr/lib/libproc.dylib", RTLD_LAZY);
+        if (!h) h = dlopen("/usr/lib/system/libproc.dylib", RTLD_LAZY);
+        if (h) {
+            if (!listpids) listpids = (int (*)(void *, int))dlsym(h, "proc_listallpids");
+            if (!pidpath) pidpath = (int (*)(int, void *, uint32_t))dlsym(h, "proc_pidpath");
         }
     }
-    free(kp);
+    if (!listpids || !pidpath) return -1;
+    int cap = 4096;
+    int *pids = (int *)malloc(sizeof(int) * (size_t)cap);
+    if (!pids) return -1;
+    int n = listpids(pids, (int)(sizeof(int) * (size_t)cap));
+    int32_t found = -1;
+    if (n > 0) {
+        int cnt = n > cap ? n / (int)sizeof(int) : n;
+        if (cnt > cap) cnt = cap;
+        for (int i = 0; i < cnt; i++) {
+            char path[512] = {0};
+            if (pidpath(pids[i], path, (uint32_t)sizeof(path)) <= 0) continue;
+            if (strcasestr(path, "shadowtracker") || strcasestr(path, "pubgm") || strcasestr(path, "tmgp") || strcasestr(path, "gameforpeace")) { found = pids[i]; break; }
+        }
+    }
+    free(pids);
     return found;
+}
+
+static int32_t vkesp_pid_from_ls(NSString *bundle) {
+    @try {
+        id ws = [(id)rl_getClass("LSApplicationWorkspace") defaultWorkspace];
+        if (!ws) return -1;
+        id app = [ws applicationWithBundleIdentifier:bundle];
+        if (!app) return -1;
+        id st = [app processState];
+        if (!st) return -1;
+        int p = [st pid];
+        return p > 0 ? p : -1;
+    } @catch (id e) { return -1; }
+}
+
+static int32_t vkesp_find_game_pid(void) {
+    static int tries;
+    tries++;
+    BOOL verbose = (tries == 1 || (tries % 10) == 0);
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+    size_t len = 0;
+    errno = 0;
+    int e1 = sysctl(mib, 4, NULL, &len, NULL, 0);
+    int err1 = errno;
+    if (verbose) rl_log(@"[ov] sysctl len=%zu e1=%d errno=%d", len, e1, err1);
+    if (e1 == 0 && len > 0) {
+        struct kinfo_proc *kp = (struct kinfo_proc *)malloc(len);
+        if (kp) {
+            errno = 0;
+            int e2 = sysctl(mib, 4, kp, &len, NULL, 0);
+            if (e2 == 0) {
+                int n = (int)(len / sizeof(*kp));
+                int32_t found = -1;
+                NSMutableString *names = [NSMutableString string];
+                for (int i = 0; i < n; i++) {
+                    const char *c = kp[i].kp_proc.p_comm;
+                    int32_t pid = kp[i].kp_proc.p_pid;
+                    if (verbose && i < 30) [names appendFormat:@"%s(%d) ", (c && c[0]) ? c : "?", pid];
+                    if (c && c[0] && (strcasestr(c, "shadow") || strcasestr(c, "pubg") || strcasestr(c, "tmgp") || strcasestr(c, "gamefor") || strcasestr(c, "peace"))) { if (found < 0) found = pid; }
+                }
+                if (verbose) rl_log(@"[ov] pids n=%d: %@", n, names);
+                free(kp);
+                if (found > 0) { if (verbose) rl_log(@"[ov] pid from sysctl=%d", found); return found; }
+            } else {
+                if (verbose) rl_log(@"[ov] sysctl 2nd e2=%d errno=%d", e2, errno);
+                free(kp);
+            }
+        }
+    }
+    int32_t p = vkesp_pid_from_libproc();
+    if (p > 0) { rl_log(@"[ov] pid from libproc=%d", p); return p; }
+    NSArray<NSString *> *bundles = @[@"com.tencent.tmgp.pubgmhd", @"com.tencent.tmgp.pubgm", @"com.tencent.ig", @"com.rekoo.pubgm"];
+    for (NSString *b in bundles) {
+        int32_t q = vkesp_pid_from_ls(b);
+        if (q > 0) { rl_log(@"[ov] pid from LS %@ = %d", b, q); return q; }
+    }
+    if (verbose) rl_log(@"[ov] game pid not found yet (sysctl err=%d len=%zu)", err1, len);
+    return -1;
 }
 
 // ---------------- 内核侧：只在 pthread 上跑（kernel_run 会话内，不用 SpringBoard 桥） ----------------
