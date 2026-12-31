@@ -17,9 +17,19 @@ KRWInfo tx_info(void) {
     return i;
 }
 
+static int gTxLastReadRc = 0;
+int tx_last_read_rc(void) { return gTxLastReadRc; }
+
 int tx_kreadbuf(uint64_t kaddr, void *output, size_t size) {
     if (size == 0) return KRWStatusOK;
-    return kread_buf(kaddr, output, size) == 0 ? KRWStatusOK : KRWStatusPrimitiveFailed;
+    int rc = kread_buf(kaddr, output, size);
+    gTxLastReadRc = rc;
+    if (rc != 0) {
+        printf("[ov] tx_kreadbuf va=0x%llx size=%zu kread_rc=%d\n",
+               (unsigned long long)kaddr, size, rc);
+        fflush(stdout);
+    }
+    return rc == 0 ? KRWStatusOK : KRWStatusPrimitiveFailed;
 }
 
 int tx_kwritebuf(uint64_t kaddr, const void *input, size_t size) {
