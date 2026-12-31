@@ -44,7 +44,7 @@ struct KernelHomeView: View {
             Spacer()
             Button("复制日志") {
                 UIPasteboard.general.string = model.copyLogText(reader: reader)
-                model.tip = "日志已复制到剪贴板（\[rd]/[exit]/内核）"
+                model.tip = "日志已复制到剪贴板（[rd]/[exit]/内核）"
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundColor(.white)
