@@ -317,3 +317,27 @@ uint64_t vk_game_base(void) {
     }
     return 0;
 }
+
+
+// v1.1.4: stdout/stderr → 文件（[ov]/[vk][step]/script_read 等行都能在复制日志里看到）
+static char gVkLogPath[512] = {0};
+void vk_log_capture_init(const char *path) {
+    if (!path || !*path) return;
+    snprintf(gVkLogPath, sizeof(gVkLogPath), "%s", path);
+    FILE *f = freopen(gVkLogPath, "a", stdout);
+    if (f) { setvbuf(f, NULL, _IONBF, 0); dup2(fileno(f), fileno(stderr)); }
+}
+int vk_log_capture_tail(char *buf, int cap) {
+    if (!buf || cap <= 1 || !gVkLogPath[0]) return 0;
+    buf[0] = 0;
+    int fd = open(gVkLogPath, O_RDONLY);
+    if (fd < 0) return 0;
+    off_t sz = lseek(fd, 0, SEEK_END);
+    off_t start = sz > (off_t)(cap - 1) ? sz - (off_t)(cap - 1) : 0;
+    lseek(fd, start, SEEK_SET);
+    int n = (int)read(fd, buf, (size_t)(cap - 1));
+    close(fd);
+    if (n < 0) n = 0;
+    buf[n] = 0;
+    return n;
+}
