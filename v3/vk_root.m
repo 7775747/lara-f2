@@ -4,6 +4,13 @@
 extern bool vk_esp_apply_in_session(void);
 extern int kernel_session_start(void);
 extern bool kernel_session_shutdown(void);
+extern bool kernel_session_ready(void);
+extern bool kernel_session_active(void);
+extern int remote_call_last_init_failure(void);
+extern unsigned int remote_call_last_init_failure_pid(void);
+extern const char *remote_call_init_failure_description(int failure);
+extern bool remote_call_init_wedged(void);
+extern bool terminus_backend_target_supported(void);
 extern bool vk_esp_stop_in_session(void);
 // Cyanide TaskRop API（RemoteCall）
 extern int init_remote_call(const char *name, bool verbose);
@@ -71,6 +78,12 @@ extern void remote_call_set_live_main_loop_pump(bool enabled, unsigned sliceMs);
         int rc = init_remote_call("SpringBoard", false);
         [self vlog:[NSString stringWithFormat:@"[ov] init_remote_call rc=%d", rc]];
         if (rc != 0) {
+            int f = remote_call_last_init_failure();
+            [self vlog:[NSString stringWithFormat:@"[ov] init fail=%d desc=%s pid=%u",
+                        f, remote_call_init_failure_description(f) ?: "?", remote_call_last_init_failure_pid()]];
+            [self vlog:[NSString stringWithFormat:@"[ov] kernel_session_ready=%d active=%d target_supported=%d wedged=%d",
+                        kernel_session_ready() ? 1 : 0, kernel_session_active() ? 1 : 0,
+                        terminus_backend_target_supported() ? 1 : 0, remote_call_init_wedged() ? 1 : 0]];
             [self vlog:@"[ov] RemoteCall 会话失败 → 停"];
             dispatch_async(dispatch_get_main_queue(), ^{ self.status.text = [NSString stringWithFormat:@"RemoteCall 失败 rc=%d", rc]; });
             return;
