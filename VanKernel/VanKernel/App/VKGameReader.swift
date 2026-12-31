@@ -1,6 +1,6 @@
 //
 //  VKGameReader.swift
-//  Van-内核 v1.0.8 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
+//  Van-内核 v1.0.9 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
 //
 //  allproc → ShadowTrackerExtra → proc/task/vm_map → kread
 //  GEngine/GWorld → World → PersistentLevel → Actors → (坐标/血量/队伍/名字)
@@ -22,6 +22,7 @@ struct VKBox: Identifiable {
     var hp: Double
     var team: Int
     var name: String
+    var enemy: Bool
 }
 
 final class VKGameReader: ObservableObject {
@@ -50,6 +51,7 @@ final class VKGameReader: ObservableObject {
     private var camLoc = SIMD3<Double>(0, 0, 0)
     private var camPitch: Double = 0
     private var camYaw: Double = 0
+    private var camRoll: Double = 0
     private var camFov: Double = 90
     private var localPawn: UInt64 = 0
     private var localTeam: Int = -1
@@ -357,28 +359,32 @@ final class VKGameReader: ObservableObject {
 
     // MARK: - W2S
 
-    private func w2s(_ p: SIMD3<Double>) -> (Double, Double)? {
-        let d = p - camLoc
-        let dist = sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
-        if dist < 0.5 { return nil }
-        let pitch = camPitch * .pi / 180
-        let yaw = camYaw * .pi / 180
-        // UE: 先减位置，按 pitch/yaw 反旋
-        let cp = cos(pitch), sp = sin(pitch)
-        let cy = cos(yaw), sy = sin(yaw)
-        let x1 = d.x * cy - d.y * sy          // 前方
-        let y1 = d.x * sy + d.y * cy
-        let z1 = d.z
-        let x2 = x1 * cp - z1 * sp
-        let z2 = x1 * sp + z1 * cp
-        _ = y1
-        // x2 = 视线方向深度, z2 竖直
-        if x2 <= 1 { return nil }
-        let f = (screenH / 2) / tan(camFov * .pi / 360)
-        let sx = screenW / 2 + (y1 * f / x2) / 1.0
-        let syPix = screenH / 2 - (z2 * f / x2)
-        guard sx.isFinite, syPix.isFinite else { return nil }
-        return (sx, syPix)
+    private func w2s(_ p: SIMD3<Double>) -> (Double, Double, Bool)? {
+        // 老 qz_proc.c 的三维矩阵版（pitch/yaw/roll，ndc 判定 inView）
+        let D2R = Double.pi / 180
+        let aspect = screenW / max(screenH, 1)
+        let sp = sin(camPitch * D2R), cp = cos(camPitch * D2R)
+        let syw = sin(camYaw * D2R), cyw = cos(camYaw * D2R)
+        let sr = sin(camRoll * D2R), cr = cos(camRoll * D2R)
+        let m00 = cp * cyw, m01 = cp * syw, m02 = sp
+        let m10 = sr * sp * cyw - cr * syw
+        let m11 = sr * sp * syw + cr * cyw
+        let m12 = -sr * cp
+        let m20 = -(cr * sp * cyw + sr * syw)
+        let m21 = cyw * sr - cr * sp * syw
+        let m22 = cr * cp
+        let tanH = tan(camFov * D2R * 0.5)
+        let dx = p.x - camLoc.x, dy = p.y - camLoc.y, dz = p.z - camLoc.z
+        let xf = dx * m00 + dy * m01 + dz * m02
+        let yf = dx * m10 + dy * m11 + dz * m12
+        let zf = dx * m20 + dy * m21 + dz * m22
+        if xf <= 1.0 { return nil }
+        let ndcx = (yf / xf) / tanH
+        let ndcy = (zf / xf) / (tanH / aspect)
+        let inView = (ndcx > -1 && ndcx < 1 && ndcy > -1 && ndcy < 1)
+        let sx = (ndcx * 0.5 + 0.5) * screenW
+        let sy = (0.5 - ndcy * 0.5) * screenH
+        return (sx, sy, inView)
     }
 
     // MARK: - 一帧
@@ -471,38 +477,34 @@ final class VKGameReader: ObservableObject {
             if !isChar { continue }
             charCount += 1
 
-            let hp = rf(a + off.actorHP)
-            let hpm = rf(a + off.actorHPMax)
-            if !(hp > 0) || hp > 1e6 { continue }
-            if hpm > 0 && hp > hpm + 1 { continue }
-            let st = ri(a + off.actorState)
-            if st == 4 || st == 5 { continue }          // 死亡/倒地状态
-            let team = Int(ri(a + off.actorTeam))
-            if team == 0 { continue }
-            if localTeam >= 0 && team == localTeam { continue }   // 队友
-            if localPawn != 0 && a == localPawn { continue }      // 本地玩家
             let px = rf(a + off.actorPos)
             let py = rf(a + off.actorPos + 4)
             let pz = rf(a + off.actorPos + 8)
             if !px.isFinite || !py.isFinite || !pz.isFinite { continue }
             if abs(px) > 1e6 || abs(py) > 1e6 || abs(pz) > 1e6 { continue }
-            checked += 1
             let pos = SIMD3<Double>(px, py, pz)
             let dist = sqrt((pos - camLoc).x * (pos - camLoc).x + (pos - camLoc).y * (pos - camLoc).y + (pos - camLoc).z * (pos - camLoc).z)
-            if dist > 600 { continue }
             guard let sp = w2s(pos) else { continue }
+            if !sp.2 { continue }                              // 只按 inView 出框（老规矩）
+            let hp = rf(a + off.actorHP)
+            let team = Int(ri(a + off.actorTeam))
+            let enemy = (localTeam < 0) || (team != localTeam)
+            if localPawn != 0 && a == localPawn { continue }
+            checked += 1
             let h = max(8, (screenH * 1.4) / max(dist, 1))
             let w = h * 0.45
             out.append(VKBox(id: "a\(a)", sx: sp.0 - w / 2, sy: sp.1 - h, w: w, h: h,
-                             dist: dist, hp: hp, team: team, name: nm))
+                             dist: dist, hp: hp, team: team, name: nm, enemy: enemy))
         }
 
         // 相机：以名单里找到的 PlayerCameraManager 为准（FOV 20–150 校验）
         if camFound {
             let lx = rf(camMgr + off.camLoc), ly = rf(camMgr + off.camLoc + 4), lz = rf(camMgr + off.camLoc + 8)
-            let p = rf(camMgr + off.camRot), y = rf(camMgr + off.camRot + 4), f = rf(camMgr + off.camFov)
+            let p = rf(camMgr + off.camRot), y = rf(camMgr + off.camRot + 4)
+            let rl = rf(camMgr + off.camRot + 8)
+            let f = rf(camMgr + off.camFov)
             if lx.isFinite && ly.isFinite && lz.isFinite && f > 20 && f < 150 {
-                camLoc = SIMD3(lx, ly, lz); camPitch = p; camYaw = y; camFov = f
+                camLoc = SIMD3(lx, ly, lz); camPitch = p; camYaw = y; camRoll = rl; camFov = f
             } else {
                 rlog("相机校验失败 cam=0x%llx loc=(%.1f,%.1f,%.1f) fov=%.1f", camMgr, lx, ly, lz, f)
             }
