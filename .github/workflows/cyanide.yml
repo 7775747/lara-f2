@@ -11,6 +11,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Xcode version
         run: xcodebuild -version
+      - name: List Xcodes + select newest
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          NEW=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "NEW=$NEW"
+          if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW/Contents/Developer" || true; fi
+          xcodebuild -version
       - name: Fetch Cyanide (kolbicz/Cyanide-terminus main)
         run: |
           curl -L --retry 3 -o /tmp/cyanide.tar.gz https://codeload.github.com/kolbicz/Cyanide-terminus/tar.gz/refs/heads/main
