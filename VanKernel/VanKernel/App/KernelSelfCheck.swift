@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.0.4 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.0.5 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -301,5 +301,30 @@ extension VKKernelModel {
         exitLine = lg.joined(separator: "\n")
         for l in lg { print(l) }
         return lg
+    }
+}
+
+// MARK: - 复制日志（v1.0.5）
+
+extension VKKernelModel {
+    func copyLogText(reader: VKGameReader) -> String {
+        var L: [String] = []
+        L.append("== Van-内核 v1.0.5 日志 ==")
+        L.append("机型: \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build)")
+        L.append("机型表: \(tableLine)")
+        L.append("偏移表: \(offsetsLine)")
+        L.append("RemoteCall: \(rcLine)")
+        L.append("自动偏移: \(autoLine)")
+        L.append("缓存: \(cacheLine)")
+        L.append("状态: \(tip) | dsstatus: \(laramgr.shared.dsstatus) | ready=\(ready)")
+        for c in checks { L.append("\(c.ok ? "✅" : "❌") \(c.title) — \(c.detail)") }
+        L.append("-- 安全退出 [exit] --")
+        L.append(exitLine.isEmpty ? "（无）" : exitLine)
+        L.append("-- 读取 [rd] --")
+        L.append("reader: state=\(reader.state) boxes=\(reader.boxes.count) fps=\(String(format: "%.1f", reader.fps)) line=\(reader.line)")
+        L.append(contentsOf: reader.log)
+        L.append("-- 内核 --")
+        L.append("last_rc=\(vk_last_rc()) step=\(String(cString: vk_last_step())) status=\(String(cString: vk_status_text()))")
+        return L.joined(separator: "\n")
     }
 }
