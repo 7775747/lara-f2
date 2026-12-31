@@ -164,9 +164,11 @@ struct KernelHomeView: View {
 
             Button {
                 model.tip = "上屏：解析 RemoteCall 布局…"
+                VKOverlayFeed.shared.start(reader: reader)
                 DispatchQueue.global(qos: .userInitiated).async {
                     let rc = qz_term_overlay_run()
                     DispatchQueue.main.async {
+                        VKOverlayFeed.shared.stop()
                         model.tip = rc == 0 ? "上屏：RemoteCall demo 成功（看屏幕）" : "上屏失败 rc=\(rc)（看日志/复制日志）"
                     }
                 }
