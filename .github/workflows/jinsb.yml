@@ -1,0 +1,101 @@
+name: jinsb
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-jinsb:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          NEW=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "NEW=$NEW"
+          if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW/Contents/Developer" || true; fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Fetch jinsb (34306/jinsb main tarball)
+        run: |
+          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/refs/heads/main
+          mkdir -p jinsb && tar -xzf /tmp/jinsb.tar.gz -C jinsb --strip-components=1
+          ls jinsb | head
+          test -f jinsb/jinsb.xcodeproj/project.pbxproj
+
+      - name: Install VkEsp tweak source into tweak_sources/VkEsp
+        run: |
+          mkdir -p jinsb/tweak_sources/VkEsp
+          cp v3/jinsb/VkEsp_src/Tweak.x    jinsb/tweak_sources/VkEsp/Tweak.x
+          cp v3/jinsb/VkEsp_src/Makefile    jinsb/tweak_sources/VkEsp/Makefile
+          cp v3/jinsb/VkEsp_src/VkEsp.plist jinsb/tweak_sources/VkEsp/VkEsp.plist
+          ls -l jinsb/tweak_sources/VkEsp
+
+      - name: Register VkEsp (TweakRT default-on list + Prefs note)
+        run: |
+          python3 - <<'PY'
+          p = 'jinsb/jinsb/TweakRT.m'
+          s = open(p).read()
+          old = 'static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay ";'
+          new = 'static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay VkEsp ";'
+          assert old in s, 'kTweaksOnByDefault line not found'
+          open(p, 'w').write(s.replace(old, new, 1))
+          p = 'jinsb/jinsb/Prefs.m'
+          s = open(p).read()
+          anchor = '        @"DuoMirror": @['
+          block = '        @"VkEsp": @[\n            NOTE(@"Van v3 ESP overlay: kernel read + W2S boxes drawn over SpringBoard."),\n        ],\n'
+          assert anchor in s, 'Prefs anchor not found'
+          if '@"VkEsp"' not in s:
+              open(p, 'w').write(s.replace(anchor, block + anchor, 1))
+          PY
+          grep -n "kTweaksOnByDefault" jinsb/jinsb/TweakRT.m
+          grep -n "VkEsp" jinsb/jinsb/Prefs.m
+
+      - name: Compile VkEsp Tweak.x to arm64e asm + tweak_asm.py
+        run: |
+          set -e
+          APP="$PWD/jinsb/jinsb"
+          SRC="$PWD/jinsb/tweak_sources/VkEsp"
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p "$APP/Tweaks/VkEsp"
+          cp "$SRC/Tweak.x" /tmp/VkEsp_Tweak.m
+          xcrun --sdk iphoneos clang -arch arm64e -miphoneos-version-min=15.0 -isysroot "$SDK" -S -Os -g0 \
+            -fmodules -fno-objc-msgsend-selector-stubs -fobjc-arc \
+            -I"$SRC" -I"$APP" -include "$APP/RLTweak.h" \
+            -DTHEOS_PACKAGE_INSTALL_PREFIX='"/var/jb"' \
+            -fmacro-prefix-map="$SRC/"= \
+            -Wno-deprecated-declarations -Wno-unused -Wno-objc-method-access -Wno-incomplete-implementation -Wno-unguarded-availability \
+            /tmp/VkEsp_Tweak.m -o "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          test -s "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          python3 "$APP/tools/tweak_asm.py" "$APP/RLLocalClasses.h" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          grep -n "l_rl_tweak_name" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s" | head -3
+          grep -c "__rl_ctors\|__rl_clsrefs" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s" || true
+
+      - name: Build jinsb (unsigned)
+        run: |
+          set -o pipefail
+          cd jinsb
+          xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Release -sdk iphoneos \
+            -derivedDataPath build ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Verify + package IPA
+        run: |
+          APP=$(find jinsb/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          ls -l "$APP/jinsb"
+          echo "VkEsp strings: $(strings "$APP/jinsb" | grep -c VkEsp)"
+          cp jinsb/Tweaks/VkEsp/VkEsp_Tweak.s VkEsp_Tweak.s
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry jinsb.ipa Payload
+          ls -l jinsb.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jinsb-v3-S3
+          path: |
+            jinsb.ipa
+            VkEsp_Tweak.s
