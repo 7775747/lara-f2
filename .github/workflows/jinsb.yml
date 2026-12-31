@@ -34,6 +34,37 @@ jobs:
           cp v3/jinsb/VkEsp_src/VkEsp.plist jinsb/tweak_sources/VkEsp/VkEsp.plist
           ls -l jinsb/tweak_sources/VkEsp
 
+      - name: Patch host_statistics64 count for SDK 26.2 (iOS 27 expects 0x68 words)
+        run: |
+          python3 - <<'PY'
+          base = 'jinsb/jinsb/terminus/krw/'
+          block = ('#include <mach/host_info.h>\n'
+                   '#if HOST_VM_INFO64_COUNT != 0x68\n'
+                   '#undef HOST_VM_INFO64_COUNT\n'
+                   '#define HOST_VM_INFO64_COUNT ((mach_msg_type_number_t)0x68)\n')
+          p = base + 'krw_bulk.m'
+          s = open(p).read()
+          a = '_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n               "24B156 HOST_VM_INFO64 count changed");'
+          assert a in s, 'bulk assert not found'
+          open(p, 'w').write(s.replace(a, block + '#endif', 1))
+          p = base + 'krw_ane_read.m'
+          s = open(p).read()
+          a = ('_Static_assert(sizeof(vm_statistics64_data_t) == 0x1a0,\n'
+               '               "24B156 HOST_VM_INFO64 layout changed");\n'
+               '_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n'
+               '               "24B156 HOST_VM_INFO64 count changed");')
+          assert a in s, 'ane assert not found'
+          b = (block + 'typedef struct { uint32_t w[0x68]; } krw_vm_statistics64_27_t;\n'
+               '#define vm_statistics64_data_t krw_vm_statistics64_27_t\n#endif')
+          open(p, 'w').write(s.replace(a, b, 1))
+          p = base + 'krw_ext.m'
+          s = open(p).read()
+          a = '#import <mach/mach_time.h>\n'
+          assert a in s, 'ext include anchor not found'
+          open(p, 'w').write(s.replace(a, a + block + '#endif\n', 1))
+          print('patched host_statistics64 count for SDK 26.2')
+          PY
+
       - name: Register VkEsp (TweakRT default-on list + Prefs note)
         run: |
           python3 - <<'PY'
