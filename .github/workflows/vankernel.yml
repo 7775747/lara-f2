@@ -4,7 +4,7 @@ on:
 
 jobs:
   build-vankernel:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
