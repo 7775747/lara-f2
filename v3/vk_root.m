@@ -2,6 +2,8 @@
 #import <UIKit/UIKit.h>
 
 extern bool vk_esp_apply_in_session(void);
+extern int kernel_session_start(void);
+extern bool kernel_session_shutdown(void);
 extern bool vk_esp_stop_in_session(void);
 // Cyanide TaskRop API（RemoteCall）
 extern int init_remote_call(const char *name, bool verbose);
@@ -57,18 +59,28 @@ extern void remote_call_set_live_main_loop_pump(bool enabled, unsigned sliceMs);
 }
 - (void)onInject {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        [self vlog:@"[ov] 注入：起 SpringBoard RemoteCall…"];
+        [self vlog:@"[ov] 注入 1/4：kernel_session_start（Terminus → KRW）…"];
+        int krc = kernel_session_start();
+        [self vlog:[NSString stringWithFormat:@"[ov] kernel_session_start rc=%d", krc]];
+        if (krc != 0) {
+            [self vlog:@"[ov] KRW 未就绪 → 停（不往下走）"];
+            dispatch_async(dispatch_get_main_queue(), ^{ self.status.text = [NSString stringWithFormat:@"KRW 失败 rc=%d", krc]; });
+            return;
+        }
+        [self vlog:@"[ov] 注入 2/4：init_remote_call(SpringBoard)…"];
         int rc = init_remote_call("SpringBoard", false);
         [self vlog:[NSString stringWithFormat:@"[ov] init_remote_call rc=%d", rc]];
-        if (rc == 0) {
-            remote_call_set_live_main_loop_pump(true, 25);
-            [self vlog:@"[ov] live main loop pump 25ms ON"];
-            bool ok = vk_esp_apply_in_session();
-            [self vlog:[NSString stringWithFormat:@"[ov] vk_esp_apply_in_session=%d", ok ? 1 : 0]];
-            dispatch_async(dispatch_get_main_queue(), ^{ self.status.text = @"已注入 · 看屏幕"; });
-        } else {
-            [self vlog:@"[ov] RemoteCall 会话失败"];
+        if (rc != 0) {
+            [self vlog:@"[ov] RemoteCall 会话失败 → 停"];
+            dispatch_async(dispatch_get_main_queue(), ^{ self.status.text = [NSString stringWithFormat:@"RemoteCall 失败 rc=%d", rc]; });
+            return;
         }
+        [self vlog:@"[ov] 注入 3/4：live main loop pump 25ms…"];
+        remote_call_set_live_main_loop_pump(true, 25);
+        [self vlog:@"[ov] 注入 4/4：vk_esp_apply_in_session…"];
+        bool ok = vk_esp_apply_in_session();
+        [self vlog:[NSString stringWithFormat:@"[ov] vk_esp_apply_in_session=%d", ok ? 1 : 0]];
+        dispatch_async(dispatch_get_main_queue(), ^{ self.status.text = ok ? @"已注入 · 看屏幕" : @"方块失败（看日志）"; });
     });
 }
 - (void)onCopy {
@@ -77,7 +89,9 @@ extern void remote_call_set_live_main_loop_pump(bool enabled, unsigned sliceMs);
 }
 - (void)onExit {
     vk_esp_stop_in_session();
-    [self vlog:@"[ov] 安全退出（隐藏窗口）"];
+    remote_call_set_live_main_loop_pump(false, 0);
+    kernel_session_shutdown();
+    [self vlog:@"[ov] 安全退出（隐藏窗口 + pump off + session shutdown）"];
 }
 @end
 
