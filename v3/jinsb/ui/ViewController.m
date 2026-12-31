@@ -15,6 +15,20 @@ extern int g_inj_local; extern int inject_local(void); extern int g_inj_ready; e
 static void inject_hook(void) { int r = inject_bootstrap(); app_log(r == 2 ? "[INJ] RESULT: target threads armed" : r ? "[INJ] RESULT: bootstrap failed" : "[INJ] RESULT: SpringBoard call channel ready"); }
 static int gKernelOK;   // 1 after kernel_run() returned 0 (kernel read/write ready)
 
+// jinsb 2.0.6「清理」：让 iOS 把以前注入留在 ANE 服务目录里的模型副本删掉（#68）
+NSString *clean_old_models(void) {        // nil: started
+    if (!g_rl_ready) return @"先点「注入」：清理要在 SpringBoard 里启动。";
+    @try {
+        id cls = (id)rl_getClass("_DASScheduler");
+        SEL shared = NSSelectorFromString(@"sharedScheduler"), run = NSSelectorFromString(@"forceRunActivities:");
+        id das = [cls respondsToSelector:shared] ? ((id (*)(id, SEL))objc_msgSend)(cls, shared) : nil;
+        if (![das respondsToSelector:run]) return @"这个 iOS 版本没有这个清理。";
+        ((void (*)(id, SEL, id))objc_msgSend)(das, run, @[@"com.apple.aned.danglingModelsGC"]);
+    } @catch (id e) { return [e description]; }
+    app_log("[CLEAN] iOS was asked to delete the old model copies: this can take several minutes");
+    return nil;
+}
+
 #include <pthread.h>
 #include <sys/stat.h>
 #define LOG_MAX 4000000
@@ -89,6 +103,7 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 @property (nonatomic, strong) NSArray<NSString *> *pillKeys;
 @property (nonatomic, strong) UIButton *selfCheckButton;
 @property (nonatomic, strong) UIButton *reconnectButton;
+@property (nonatomic, strong) UIButton *cleanButton;
 @property (nonatomic, strong) NSTimer *uiTimer;
 @property (nonatomic, strong) NSDictionary *lastPreview;
 @end
@@ -205,6 +220,16 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     [self.reconnectButton addTarget:self action:@selector(reconnect:) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.reconnectButton];
 
+    self.cleanButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    [self.cleanButton setTitle:@"清理" forState:UIControlStateNormal];
+    [self.cleanButton setTitleColor:[UIColor colorWithRed:0.72 green:0.60 blue:1.0 alpha:1.0] forState:UIControlStateNormal];
+    self.cleanButton.titleLabel.font = [self mono:12 weight:UIFontWeightBold];
+    self.cleanButton.layer.cornerRadius = 8; self.cleanButton.layer.borderWidth = 1;
+    self.cleanButton.layer.borderColor = [[UIColor colorWithRed:0.72 green:0.60 blue:1.0 alpha:1.0] colorWithAlphaComponent:0.5].CGColor;
+    self.cleanButton.backgroundColor = [UIColor colorWithRed:0.06 green:0.04 blue:0.10 alpha:1.0];
+    [self.cleanButton addTarget:self action:@selector(cleanOldModels:) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.cleanButton];
+
     self.consoleTitle = [UILabel new];
     self.consoleTitle.text = @"▍控制台";
     self.consoleTitle.textColor = cyan;
@@ -282,6 +307,7 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     y += 30 + 8;
     self.selfCheckButton.frame = CGRectMake(pad, y, 78, 32);
     self.reconnectButton.frame = CGRectMake(pad + 86, y, 78, 32);
+    self.cleanButton.frame = CGRectMake(pad + 172, y, 78, 32);
     y += 32 + 8;
     self.consoleTitle.frame = CGRectMake(pad + 1, y, 140, 16);
     self.exportButton.frame = CGRectMake(W - pad - 68, y - 4, 68, 24);
@@ -373,6 +399,16 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     prefs_set(@"VkEsp", @"reconnectAt", @([[NSDate date] timeIntervalSince1970]));
     rl_log(@"[Van] reconnect requested (pid/base reset on next read)");
     [self showAlert:@"重连" msg:@"已请求重新找游戏进程 / 重新附加 / 重新取 base。"];
+}
+
+- (void)cleanOldModels:(UIButton *)sender {
+    if (!g_rl_ready) { [self showAlert:@"清理" msg:@"先点「注入」：清理要在 SpringBoard 里启动。"]; return; }
+    rl_log(@"[Van] asking iOS to clean old ANE model copies…");
+    __weak typeof(self) me = self;
+    dispatch_async(rl_tweak_queue(), ^{
+        NSString *why = clean_old_models();
+        if (why) dispatch_async(dispatch_get_main_queue(), ^{ [me showAlert:@"清理" msg:why]; });
+    });
 }
 
 // (the respring can take the app down before the system has written a setting changed a moment ago)
