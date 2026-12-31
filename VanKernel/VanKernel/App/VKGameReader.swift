@@ -1,6 +1,6 @@
 //
 //  VKGameReader.swift
-//  Van-内核 v1.0.5 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
+//  Van-内核 v1.0.6 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
 //
 //  allproc → ShadowTrackerExtra → proc/task/vm_map → kread
 //  GEngine/GWorld → World → PersistentLevel → Actors → (坐标/血量/队伍/名字)
@@ -56,6 +56,12 @@ final class VKGameReader: ObservableObject {
     private var baseAddr: UInt64 = 0
     private var gnames: UInt64 = 0
     private var nameCache: [UInt64: String] = [:]
+    private var resolveCalls = 0
+    private var healCalls = 0
+    var statLine: String {
+        return String(format: "resolveCalls=%d healCalls=%d world=0x%llx level=0x%llx gs=0x%llx pawn=0x%llx",
+                      resolveCalls, healCalls, world, level, gameState, localPawn)
+    }
 
     // 旧版 ShadowTrackerExtra 偏移（默认值；读不出时靠 [rd] 日志定位）
     struct Off {
@@ -166,7 +172,9 @@ final class VKGameReader: ObservableObject {
     //   PersistentLevel 候选：world+0x30（老代码）/ world+0xB8
     //   world+0xA8 → Level 数组（num≈3）→ 每 Level +0xA0 Actors / +0xA8 Count
     private func resolveWorld() -> Bool {
+        resolveCalls += 1
         if baseAddr == 0 { baseAddr = vk_game_base() }
+        rlog("resolveWorld #%d 进入 base=0x%llx level=0x%llx", resolveCalls, baseAddr, level)
         if baseAddr == 0 {
             rlog("游戏主程序 base 未找到（pid=%d pmap=0x%llx）", vk_game_proc_find(), vk_game_pmap())
             return false
@@ -316,11 +324,18 @@ final class VKGameReader: ObservableObject {
         let heal = (frameNo - lastHeal >= 30)
         if needWorld || heal {
             lastHeal = frameNo
-            if level == 0 || !isPtr(level) || !resolveWorld() {
+            healCalls += 1
+            // 注意：副作用（resolveWorld）必须先调用再判断，不能放进 || 短路里
+            var ok = (level != 0 && isPtr(level))
+            if !ok { ok = resolveWorld() }
+            if !ok {
                 needWorld = true
                 boxes = []
                 state = 0
-                line = "读取：世界链失效，重找中…"
+                line = String(format: "读取：世界链失效（resolveCalls=%d healCalls=%d）重找中…", resolveCalls, healCalls)
+                if resolveCalls == 0 {
+                    rlog("自检：resolveWorld 没被调用（resolveCalls=0）")
+                }
                 return
             }
             needWorld = false
