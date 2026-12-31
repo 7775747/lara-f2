@@ -1855,9 +1855,7 @@ int kread64(uint64_t T, uint64_t *out) {
                     }
                 }
                 gWalkKreadBusy = 0;
-                // 走页表失败 → 回退 socket 载体读（别直接判死；内核栈地址多为未映射在 pmap 里的）
-                static int walkFbLog = 0;
-                if (walkFbLog < 8) { walkFbLog++; krw_always_log("[libkrw] walk kread failed va=0x%llx r=%d -> fallback socket", (unsigned long long)nv, wr); }
+                return -2;
             }
         }
         if (!lara_profile_is_logical_kptr(T)) {
