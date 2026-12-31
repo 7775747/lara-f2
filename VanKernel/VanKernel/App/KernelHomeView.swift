@@ -1,7 +1,7 @@
 import UIKit
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.0.6 —— 首页 = 刷入内核页
+//  Van-内核 v1.0.7 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -40,7 +40,7 @@ struct KernelHomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.0.6").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.0.7").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("复制日志") {
                 UIPasteboard.general.string = model.copyLogText(reader: reader)
