@@ -314,6 +314,9 @@ final class VKGameReader: ObservableObject {
             rlog("PersistentLevel 无效（W+0x30=0x%llx W+0xB8=0x%llx W+0xA8 数组 n=%d）", c30, cB8, lvnum)
             return false
         }
+        if level != 0 && level != chosen {
+            rlog("世界链变化 level 0x%llx → 0x%llx", level, chosen)
+        }
         level = chosen
 
         // 类名扫描：GameState / GameInstance / PlayerController / Pawn / CameraManager / 相机 POV
@@ -426,9 +429,8 @@ final class VKGameReader: ObservableObject {
         if needWorld || heal {
             lastHeal = frameNo
             healCalls += 1
-            // 注意：副作用（resolveWorld）必须先调用再判断，不能放进 || 短路里
-            var ok = (level != 0 && isPtr(level))
-            if !ok { ok = resolveWorld() }
+            // heal：每次都重走世界链（大厅时的 level 会被缓存成旧对象，进对局后要重拿）
+            let ok = resolveWorld()
             if !ok {
                 needWorld = true
                 boxes = []
@@ -520,6 +522,7 @@ final class VKGameReader: ObservableObject {
             state = 1
             boxes = []
             line = String(format: "大厅（char=0 cam=%d gs=%@）", camFound ? 1 : 0, msText)
+            needWorld = true        // 大厅 → 下一帧立刻重解析（进对局时 level 会换）
             return
         }
         if !camFound {
