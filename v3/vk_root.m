@@ -5,7 +5,7 @@ extern bool vk_esp_apply_in_session(void);
 extern bool vk_esp_stop_in_session(void);
 // Cyanide TaskRop API（RemoteCall）
 extern int init_remote_call(const char *name, bool verbose);
-extern void remote_call_set_live_main_loop_pump(bool on, int ms);
+extern void remote_call_set_live_main_loop_pump(bool enabled, unsigned sliceMs);
 
 @interface VKRootViewController : UIViewController
 @property (nonatomic, strong) UILabel *status;
