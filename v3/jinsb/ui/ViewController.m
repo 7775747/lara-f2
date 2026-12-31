@@ -9,6 +9,7 @@
 extern int inject_bootstrap(void);  // Inject.m
 #import "Bridge.h"
 #include <fcntl.h>
+#include <sys/mount.h>
 #include <mach/mach.h>
 #include <objc/message.h>
 extern int g_inj_local; extern int inject_local(void); extern int g_inj_ready; extern void rl_selftest(void);
@@ -25,7 +26,12 @@ NSString *clean_old_models(void) {        // nil: started
         if (![das respondsToSelector:run]) return @"这个 iOS 版本没有这个清理。";
         ((void (*)(id, SEL, id))objc_msgSend)(das, run, @[@"com.apple.aned.danglingModelsGC"]);
     } @catch (id e) { return [e description]; }
-    app_log("[CLEAN] iOS was asked to delete the old model copies: this can take several minutes");
+    app_log("[CLEAN] iOS was asked to delete the old model copies. It does that by itself in the background and says nothing; copies younger than a day are kept.");
+    // what can be seen from here: the free space（jinsb 2.0.7）
+    struct statfs f; statfs(NSHomeDirectory().fileSystemRepresentation, &f); int64_t before = (int64_t)f.f_bavail * f.f_bsize;
+    for (NSNumber *m in @[@1, @3, @5, @10]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, m.intValue * 60 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        struct statfs n; statfs(NSHomeDirectory().fileSystemRepresentation, &n); int64_t now = (int64_t)n.f_bavail * n.f_bsize;
+        rl_log(@"[CLEAN] after %d min: %.2f GB free, %+.2f GB since the start", m.intValue, now / 1e9, (now - before) / 1e9); });
     return nil;
 }
 
