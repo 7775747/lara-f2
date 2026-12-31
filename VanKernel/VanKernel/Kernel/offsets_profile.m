@@ -1315,6 +1315,11 @@ bool lara_profile_is_logical_kptr(uint64_t raw) {
 bool lara_profile_is_kernel_va(uint64_t raw) {
     if (!lara_profile_is_kptr(raw)) return false;
     uint64_t c = lara_profile_normalize_ptr(raw);
+    // 42-bit 宽 VA：内核栈/异常栈在 0xfffffe8... 段（L1ght 的 VM_MIN_KERNEL 0xfffffe0000000000
+    // ~ VM_MAX_KERNEL 0xfffffeffffffffff）。profile 的 kernel_va_ranges 只到 0xfffffe8000000000，
+    // 会把 kernel stack 地址（如 0xfffffe87520cbf90）误拒 → Duo RemoteCall 的 saved-sp 读 -4。
+    if (c >= 0xfffffe0000000000ULL && c <= 0xfffffeffffffffffULL) return true;
+    if (c >= 0xffffff8000000000ULL && c < 0xffffffff00000000ULL) return true;
     if (gProfileExtra.va_layout_valid && gProfileExtra.va_kernel_range_count > 0) {
         for (uint32_t i = 0; i < gProfileExtra.va_kernel_range_count; i++) {
             if (c >= gProfileExtra.va_kernel_lo[i] && c < gProfileExtra.va_kernel_hi[i])
