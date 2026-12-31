@@ -670,14 +670,34 @@ static uint64_t RCIOPointerForAccess(uint64_t raw) {
 
 static BOOL RCIOWorkerRead64(uint64_t address, uint64_t *value,
                              const char *phase) {
+    // v1.1.1: 先 canonical（去 PAC/tag），失败重试 8 次（连续两次读到相同值才收），
+    // 并把真实 kread rc 打出来（原来被吞成 -4）。
+    uint64_t a = RCIOCanonicalize(address);
+    if (!a) a = address;
+    uint64_t prev = 0;
+    int have = 0, status = 0;
+    for (int i = 0; i < 8; ++i) {
+        uint64_t v = 0;
+        status = tx_kreadbuf(a, &v, sizeof(v));
+        if (status == KRWStatusOK) {
+            if (have && v == prev) {
+                *value = v;
+                fprintf(stderr,
+                    "RC DUO WORKER_IO script_read phase=%s address=0x%016llx status=0 value=0x%016llx try=%d\n",
+                    phase, a, v, i + 1);
+                return YES;
+            }
+            prev = v;
+            have = 1;
+        } else {
+            have = 0;
+        }
+        if (i < 7) usleep(2000);
+    }
     fprintf(stderr,
-        "RC DUO WORKER_IO script_read phase=%s address=0x%016llx state=begin\n",
-        phase, address);
-    int status = tx_kreadbuf(address, value, sizeof(*value));
-    fprintf(stderr,
-        "RC DUO WORKER_IO script_read phase=%s address=0x%016llx state=done status=%d value=0x%016llx\n",
-        phase, address, status, status == KRWStatusOK ? *value : 0);
-    return status == KRWStatusOK;
+        "RC DUO WORKER_IO script_read phase=%s address=0x%016llx FAIL status=%d real_rc=%d\n",
+        phase, a, status, tx_last_read_rc());
+    return NO;
 }
 
 static BOOL RCIOWorkerFindTROStackSignature(uint64_t savedState,
