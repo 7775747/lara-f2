@@ -1,7 +1,7 @@
 import UIKit
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.1.3 —— 首页 = 刷入内核页
+//  Van-内核 v1.1.4 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -26,7 +26,12 @@ struct KernelHomeView: View {
         }
         .background(Color(red: 0.055, green: 0.06, blue: 0.09).ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear { model.bootstrap(); model.refreshOffsets(); VKKeepAlive.shared.warmup() }
+        .onAppear {
+            if let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                vk_log_capture_init(d.appendingPathComponent("vk.log").path)
+            }
+            model.bootstrap(); model.refreshOffsets(); VKKeepAlive.shared.warmup()
+        }
         .onChange(of: model.ready) { ok in
             if ok { reader.start(); VKKeepAlive.shared.setActiveKernel(true) }
             else { reader.stop(); VKKeepAlive.shared.setActiveKernel(false) }
@@ -51,7 +56,7 @@ struct KernelHomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.1.3").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.1.4").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("复制日志") {
                 UIPasteboard.general.string = model.copyLogText(reader: reader)
