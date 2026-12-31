@@ -1,4 +1,5 @@
 //  ViewController.m - Van: the "Van内核" tab. Dark console-style UI (black + neon green/cyan).
+//  S4: 状态卡片（内核 / 注入 / 游戏 PID / 附加 / 人数·框 / 帧率）、快捷开关（VkEsp 主要开关）、自检、重连。
 //  Launch arguments for unattended runs: "inject", "ktest" (kernel read/write self test), "respring".
 #include <stdatomic.h>
 #import "ViewController.h"
@@ -44,6 +45,36 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 @implementation ViewController
 @end
 
+// ---------------- small views of the main page ----------------
+@interface VanStatCard : UIView
+@property (nonatomic, strong) UILabel *titleLabel, *valueLabel;
+@end
+@implementation VanStatCard
+- (instancetype)initWithTitle:(NSString *)title {
+    if ((self = [super init])) {
+        self.backgroundColor = [UIColor colorWithRed:0.035 green:0.06 blue:0.07 alpha:1.0];
+        self.layer.cornerRadius = 9; self.layer.borderWidth = 1;
+        self.layer.borderColor = [UIColor colorWithRed:0.0 green:0.9 blue:1.0 alpha:0.22].CGColor;
+        _titleLabel = [UILabel new]; _titleLabel.text = title;
+        _titleLabel.font = [UIFont monospacedSystemFontOfSize:9 weight:UIFontWeightMedium];
+        _titleLabel.textColor = [UIColor colorWithWhite:0.55 alpha:1.0];
+        _valueLabel = [UILabel new]; _valueLabel.text = @"—";
+        _valueLabel.font = [UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightHeavy];
+        _valueLabel.textColor = [UIColor colorWithRed:0.0 green:1.0 blue:0.5 alpha:1.0];
+        _valueLabel.adjustsFontSizeToFitWidth = YES; _valueLabel.minimumScaleFactor = 0.6;
+        [self addSubview:_titleLabel]; [self addSubview:_valueLabel];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    self.titleLabel.frame = CGRectMake(9, 5, w - 18, 12);
+    self.valueLabel.frame = CGRectMake(9, 18, w - 14, h - 22);
+}
+- (void)setValue:(NSString *)v color:(UIColor *)c { self.valueLabel.text = v; self.valueLabel.textColor = c; }
+@end
+
 @interface MainViewController ()
 @property (nonatomic, strong) UILabel *bigTitle;
 @property (nonatomic, strong) UILabel *statusLabel;
@@ -52,10 +83,18 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 @property (nonatomic, strong) UITextView *consoleView;
 @property (nonatomic, strong) UIButton *closeButton;
 @property (nonatomic, strong) UIButton *injectButton;
+@property (nonatomic, strong) NSArray<VanStatCard *> *cards;
+@property (nonatomic, strong) UIScrollView *pillsScroll;
+@property (nonatomic, strong) NSArray<UIButton *> *pills;
+@property (nonatomic, strong) NSArray<NSString *> *pillKeys;
+@property (nonatomic, strong) UIButton *selfCheckButton;
+@property (nonatomic, strong) UIButton *reconnectButton;
+@property (nonatomic, strong) NSTimer *uiTimer;
+@property (nonatomic, strong) NSDictionary *lastPreview;
 @end
 
 @implementation MainViewController {
-    BOOL _busy;
+    BOOL _busy, _selfTesting;
 }
 
 - (UIColor *)neon { return [UIColor colorWithRed:0.0 green:1.0 blue:0.5 alpha:1.0]; }        // #00FF7F
@@ -88,12 +127,14 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     if ([args containsObject:@"inject"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self inject]; });
     if ([args containsObject:@"ktest"]) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ kernel_selftest(); app_log("=== done ==="); });
     if ([args containsObject:@"respring"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self respring]; });
+    __weak typeof(self) me = self;
+    self.uiTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) { [me refreshStats]; [me refreshPills]; }];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self.navigationController setNavigationBarHidden:YES animated:NO];
-    [self refresh];
+    [self refresh]; [self refreshStats]; [self refreshPills];
 }
 
 - (void)buildUI {
@@ -114,6 +155,55 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     self.statusLabel.font = [self mono:11 weight:UIFontWeightMedium];
     self.statusLabel.text = @"内核 —   已注入 —   框 0";
     [self.view addSubview:self.statusLabel];
+
+    // 状态卡片：内核 / 注入 / 游戏 PID / 附加 / 目标 / 帧率
+    NSArray<NSString *> *titles = @[@"内核", @"注入", @"游戏 PID", @"附加", @"人数 / 框", @"帧率"];
+    NSMutableArray<VanStatCard *> *cards = [NSMutableArray array];
+    for (NSString *t in titles) { VanStatCard *c = [[VanStatCard alloc] initWithTitle:t]; [self.view addSubview:c]; [cards addObject:c]; }
+    self.cards = cards;
+
+    // 快捷开关
+    self.pillKeys = @[@"box", @"name", @"hp", @"dist", @"line", @"alert", @"team"];
+    NSArray<NSString *> *pillNames = @[@"方框", @"名字", @"血条", @"距离", @"射线", @"预警", @"队色"];
+    self.pillsScroll = [[UIScrollView alloc] init];
+    self.pillsScroll.showsHorizontalScrollIndicator = NO;
+    self.pillsScroll.alwaysBounceHorizontal = YES;
+    [self.view addSubview:self.pillsScroll];
+    NSMutableArray<UIButton *> *pills = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.pillKeys.count; i++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+        [b setTitle:pillNames[i] forState:UIControlStateNormal];
+        b.titleLabel.font = [self mono:12 weight:UIFontWeightBold];
+        b.layer.cornerRadius = 15; b.layer.borderWidth = 1;
+        NSString *key = self.pillKeys[i];
+        [b addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            BOOL now = [prefs_get(@"VkEsp", key) boolValue];
+            prefs_set(@"VkEsp", key, @(!now));
+            [self refreshPills];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [self.pillsScroll addSubview:b]; [pills addObject:b];
+    }
+    self.pills = pills;
+
+    self.selfCheckButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    [self.selfCheckButton setTitle:@"自检" forState:UIControlStateNormal];
+    [self.selfCheckButton setTitleColor:cyan forState:UIControlStateNormal];
+    self.selfCheckButton.titleLabel.font = [self mono:12 weight:UIFontWeightBold];
+    self.selfCheckButton.layer.cornerRadius = 8; self.selfCheckButton.layer.borderWidth = 1;
+    self.selfCheckButton.layer.borderColor = [cyan colorWithAlphaComponent:0.5].CGColor;
+    self.selfCheckButton.backgroundColor = [UIColor colorWithRed:0.02 green:0.08 blue:0.10 alpha:1.0];
+    [self.selfCheckButton addTarget:self action:@selector(selfCheck:) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.selfCheckButton];
+
+    self.reconnectButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    [self.reconnectButton setTitle:@"重连" forState:UIControlStateNormal];
+    [self.reconnectButton setTitleColor:[UIColor colorWithRed:1.0 green:0.72 blue:0.15 alpha:1.0] forState:UIControlStateNormal];
+    self.reconnectButton.titleLabel.font = [self mono:12 weight:UIFontWeightBold];
+    self.reconnectButton.layer.cornerRadius = 8; self.reconnectButton.layer.borderWidth = 1;
+    self.reconnectButton.layer.borderColor = [[UIColor colorWithRed:1.0 green:0.72 blue:0.15 alpha:1.0] colorWithAlphaComponent:0.5].CGColor;
+    self.reconnectButton.backgroundColor = [UIColor colorWithRed:0.10 green:0.07 blue:0.02 alpha:1.0];
+    [self.reconnectButton addTarget:self action:@selector(reconnect:) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.reconnectButton];
 
     self.consoleTitle = [UILabel new];
     self.consoleTitle.text = @"▍控制台";
@@ -178,14 +268,29 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     CGFloat pad = 14, top = safeTop + 4;
     self.bigTitle.frame = CGRectMake(pad, top, W - 2 * pad, 34);
     self.statusLabel.frame = CGRectMake(pad + 1, top + 36, W - 2 * pad, 16);
-    CGFloat conHeadY = top + 62;
-    self.consoleTitle.frame = CGRectMake(pad + 1, conHeadY, 140, 16);
-    self.exportButton.frame = CGRectMake(W - pad - 68, conHeadY - 4, 68, 24);
-    CGFloat btnH = 54, btnY = H - safeBot - 8 - btnH, gap = 10;
-    CGFloat closeW = (W - 2 * pad - gap) * 0.36;
+    CGFloat y = top + 56, gap = 8, cardH = 44;
+    CGFloat cardW = (W - 2 * pad - 2 * gap) / 3.0;
+    for (NSUInteger i = 0; i < self.cards.count; i++) {
+        NSUInteger r = i / 3, c = i % 3;
+        self.cards[i].frame = CGRectMake(pad + (CGFloat)c * (cardW + gap), y + (CGFloat)r * (cardH + gap), cardW, cardH);
+    }
+    y += cardH * 2 + gap + 8;
+    self.pillsScroll.frame = CGRectMake(pad, y, W - 2 * pad, 30);
+    CGFloat px = 0, pillW = 60;
+    for (UIButton *b in self.pills) { b.frame = CGRectMake(px, 0, pillW, 30); px += pillW + 7; }
+    self.pillsScroll.contentSize = CGSizeMake(MAX(px, W - 2 * pad), 30);
+    y += 30 + 8;
+    self.selfCheckButton.frame = CGRectMake(pad, y, 78, 32);
+    self.reconnectButton.frame = CGRectMake(pad + 86, y, 78, 32);
+    y += 32 + 8;
+    self.consoleTitle.frame = CGRectMake(pad + 1, y, 140, 16);
+    self.exportButton.frame = CGRectMake(W - pad - 68, y - 4, 68, 24);
+    CGFloat conY = y + 22;
+    CGFloat btnH = 54, btnY = H - safeBot - 8 - btnH, btnGap = 10;
+    CGFloat closeW = (W - 2 * pad - btnGap) * 0.36;
     self.closeButton.frame = CGRectMake(pad, btnY, closeW, btnH);
-    self.injectButton.frame = CGRectMake(pad + closeW + gap, btnY, W - 2 * pad - closeW - gap, btnH);
-    self.consoleView.frame = CGRectMake(pad, conHeadY + 22, W - 2 * pad, MAX(60, btnY - 10 - (conHeadY + 22)));
+    self.injectButton.frame = CGRectMake(pad + closeW + btnGap, btnY, W - 2 * pad - closeW - btnGap, btnH);
+    self.consoleView.frame = CGRectMake(pad, conY, W - 2 * pad, MAX(60, btnY - 10 - conY));
 }
 
 - (void)refresh {
@@ -195,6 +300,81 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     if (r.location != NSNotFound) { NSScanner *sc = [NSScanner scannerWithString:[t substringFromIndex:r.location + 4]]; [sc scanInt:&boxes]; }
     self.statusLabel.text = [NSString stringWithFormat:@"内核 %@   已注入 %@   框 %d", gKernelOK ? @"✅" : @"—", g_rl_ready ? @"✅" : @"—", boxes];
 }
+
+- (void)refreshStats {
+    NSString *j = van_preview_get();
+    NSDictionary *d = j.length ? [NSJSONSerialization JSONObjectWithData:[j dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+    if (![d isKindOfClass:NSDictionary.class]) d = nil;
+    self.lastPreview = d;
+    UIColor *neon = [self neon], *cyan = [self cyan], *amber = [UIColor colorWithRed:1.0 green:0.72 blue:0.15 alpha:1.0], *dim = [UIColor colorWithWhite:0.45 alpha:1.0];
+    int boxes = d ? [d[@"n"] intValue] : 0, chars = d ? [d[@"chars"] intValue] : 0, fps = d ? [d[@"fps"] intValue] : 0;
+    int pid = d ? [d[@"pid"] intValue] : 0, att = d ? [d[@"att"] intValue] : 0, err = d ? [d[@"err"] intValue] : 0;
+    [self.cards[0] setValue:(gKernelOK ? @"✅ 就绪" : @"—") color:(gKernelOK ? neon : dim)];
+    [self.cards[1] setValue:(g_rl_ready ? @"✅ 已注入" : @"—") color:(g_rl_ready ? neon : dim)];
+    [self.cards[2] setValue:(pid > 0 ? [NSString stringWithFormat:@"%d", pid] : @"未找到") color:(pid > 0 ? cyan : dim)];
+    [self.cards[3] setValue:(att ? @"已附加" : @"—") color:(att ? neon : dim)];
+    [self.cards[4] setValue:(d ? [NSString stringWithFormat:@"%d / %d", chars, boxes] : @"—") color:(d ? cyan : dim)];
+    [self.cards[5] setValue:(fps > 0 ? [NSString stringWithFormat:@"%d FPS", fps] : @"—") color:(fps > 0 ? amber : dim)];
+    self.cards[1].accessibilityHint = err > 0 ? [NSString stringWithFormat:@"err %d", err] : nil;
+}
+
+- (void)refreshPills {
+    UIColor *neon = [self neon];
+    for (NSUInteger i = 0; i < self.pills.count; i++) {
+        UIButton *b = self.pills[i];
+        BOOL on = [prefs_get(@"VkEsp", self.pillKeys[i]) boolValue];
+        b.backgroundColor = on ? neon : [UIColor colorWithRed:0.05 green:0.08 blue:0.09 alpha:1.0];
+        [b setTitleColor:(on ? [UIColor colorWithRed:0.01 green:0.05 blue:0.03 alpha:1.0] : [neon colorWithAlphaComponent:0.7]) forState:UIControlStateNormal];
+        b.layer.borderColor = [neon colorWithAlphaComponent:(on ? 0.9 : 0.32)].CGColor;
+    }
+}
+
+- (NSString *)statusText {
+    NSDictionary *d = self.lastPreview;
+    int boxes = d ? [d[@"n"] intValue] : 0, chars = d ? [d[@"chars"] intValue] : 0, fps = d ? [d[@"fps"] intValue] : 0;
+    int pid = d ? [d[@"pid"] intValue] : 0, att = d ? [d[@"att"] intValue] : 0, err = d ? [d[@"err"] intValue] : 0;
+    BOOL vk = rl_tweak_on(@"VkEsp");
+    return [NSString stringWithFormat:@"内核会话：%@ ｜ 注入：%@ ｜ VkEsp：%@\n游戏 PID：%@ ｜ 附加：%@\n目标：%d 人 / %d 框 ｜ 帧率：%@ ｜ 读错：%d",
+        gKernelOK ? @"✅" : @"—", g_rl_ready ? @"✅" : @"—", vk ? @"开" : @"关",
+        pid > 0 ? [NSString stringWithFormat:@"%d", pid] : @"未找到", att ? @"已附加" : @"未附加",
+        chars, boxes, fps > 0 ? [NSString stringWithFormat:@"%d FPS", fps] : @"—", err];
+}
+- (void)showAlert:(NSString *)title msg:(NSString *)msg {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)selfCheck:(UIButton *)sender {
+    if (g_rl_ready) {
+        // 已注入：内核会话由 VkEsp 线程持有，不能另开一个；让插件在它自己的会话里跑 4 项自检
+        prefs_set(@"VkEsp", @"selftestAt", @([[NSDate date] timeIntervalSince1970]));
+        rl_log(@"[SELFCHECK] requested in-plugin kernel selftest");
+        __weak typeof(self) me = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSString *kt = van_kernel_selftest_last();
+            if (!kt.length) kt = @"（插件还没返回结果，稍后再点一次「自检」）";
+            [me showAlert:@"自检（插件内核会话）" msg:[NSString stringWithFormat:@"%@\n——\n%@", kt, [me statusText]]];
+        });
+        return;
+    }
+    if (_selfTesting) return; _selfTesting = YES;
+    rl_log(@"[SELFCHECK] kernel selftest (own session)…");
+    __weak typeof(self) me = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *kt = van_kernel_selftest();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) s = me; if (!s) return; s->_selfTesting = NO;
+            [s showAlert:@"自检（内核会话）" msg:[NSString stringWithFormat:@"%@\n——\n%@", kt, [s statusText]]];
+        });
+    });
+}
+
+- (void)reconnect:(UIButton *)sender {
+    prefs_set(@"VkEsp", @"reconnectAt", @([[NSDate date] timeIntervalSince1970]));
+    rl_log(@"[Van] reconnect requested (pid/base reset on next read)");
+    [self showAlert:@"重连" msg:@"已请求重新找游戏进程 / 重新附加 / 重新取 base。"];
+}
+
 // (the respring can take the app down before the system has written a setting changed a moment ago)
 - (void)respring { CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication); respring_present(self); }
 // The log file holds the earlier runs too: after a freeze or a restart it is the only record of the run that failed.
@@ -231,7 +411,7 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
             if ([args containsObject:@"home"]) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"suspend")]; });
             if ([args containsObject:@"cmd"]) { extern void rl_cmd_loop(void); static dispatch_once_t once; dispatch_once(&once, ^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ rl_cmd_loop(); }); }); }
         } else app_log("=== done ===");
-        dispatch_async(dispatch_get_main_queue(), ^{ self->_busy = NO; [self refresh]; });
+        dispatch_async(dispatch_get_main_queue(), ^{ self->_busy = NO; [self refresh]; [self refreshStats]; });
     });
 }
 @end
