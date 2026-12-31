@@ -316,7 +316,7 @@ extension VKKernelModel {
         L.append("RemoteCall: \(rcLine)")
         L.append("自动偏移: \(autoLine)")
         L.append("缓存: \(cacheLine)")
-        L.append("状态: \(tip) | dsstatus: \(laramgr.shared.dsstatus) | ready=\(ready)")
+        L.append("状态: \(tip) | ready=\(ready)")
         for c in checks { L.append("\(c.ok ? "✅" : "❌") \(c.title) — \(c.detail)") }
         L.append("-- 安全退出 [exit] --")
         L.append(exitLine.isEmpty ? "（无）" : exitLine)
