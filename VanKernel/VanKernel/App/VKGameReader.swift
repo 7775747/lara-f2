@@ -1,6 +1,6 @@
 //
 //  VKGameReader.swift
-//  Van-内核 v1.0.4 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
+//  Van-内核 v1.0.5 —— 第 2 步「读取」+ App 内预览（不碰 SpringBoard）
 //
 //  allproc → ShadowTrackerExtra → proc/task/vm_map → kread
 //  GEngine/GWorld → World → PersistentLevel → Actors → (坐标/血量/队伍/名字)
@@ -55,6 +55,7 @@ final class VKGameReader: ObservableObject {
     private var localTeam: Int = -1
     private var baseAddr: UInt64 = 0
     private var gnames: UInt64 = 0
+    private var nameCache: [UInt64: String] = [:]
 
     // 旧版 ShadowTrackerExtra 偏移（默认值；读不出时靠 [rd] 日志定位）
     struct Off {
@@ -152,32 +153,55 @@ final class VKGameReader: ObservableObject {
 
     // MARK: - 世界解析（GEngine/GWorld → World → PersistentLevel）
 
+    private func actorsSane(_ lv: UInt64) -> Bool {
+        guard isPtr(lv) else { return false }
+        let arr = r64(lv + off.levelActors)
+        let meta = r64(lv + off.levelCount)
+        let n = Int(UInt32(truncatingIfNeeded: meta))
+        return isPtr(arr) && n > 0 && n <= 4096
+    }
+
+    // 世界链（老 lara qz_proc.c 已验证路径）：
+    //   GWorld = base+0x11CEA348 → World
+    //   PersistentLevel 候选：world+0x30（老代码）/ world+0xB8
+    //   world+0xA8 → Level 数组（num≈3）→ 每 Level +0xA0 Actors / +0xA8 Count
     private func resolveWorld() -> Bool {
-        baseAddr = vk_game_base()
+        if baseAddr == 0 { baseAddr = vk_game_base() }
         if baseAddr == 0 {
-            rlog("游戏主程序 base 未找到")
+            rlog("游戏主程序 base 未找到（pid=%d pmap=0x%llx）", vk_game_proc_find(), vk_game_pmap())
             return false
         }
         if gnames == 0 { gnames = r64(baseAddr + off.gnames) }
-
-        var w: UInt64 = 0
-        // 1) GWorld 全局
         let gw = r64(baseAddr + off.gw)
-        if isPtr(gw) {
-            let lvl = r64(gw + off.worldLevel)
-            if isPtr(lvl) { w = gw }
-        }
-        if w == 0 {
-            rlog("World 未解析（GWorld=0x%llx base=0x%llx）", gw, baseAddr)
+        if !isPtr(gw) {
+            rlog("GWorld 读不到 base=0x%llx gw=0x%llx", baseAddr, gw)
             return false
         }
-        world = w
-        level = r64(world + off.worldLevel)
-        if !isPtr(level) {
-            rlog("PersistentLevel 无效 world=0x%llx", world)
-            return false
-        }
+        world = gw
         gameState = r64(world + off.worldGameState)
+        var chosen: UInt64 = 0
+        let c30 = r64(world + 0x30)
+        let cB8 = r64(world + 0xB8)
+        if actorsSane(c30) { chosen = c30 }
+        else if actorsSane(cB8) { chosen = cB8 }
+        var lvnum = 0
+        if chosen == 0 {
+            let larr = r64(world + 0xA8)
+            let lmeta = r64(world + 0xB0)
+            let n = Int(UInt32(truncatingIfNeeded: lmeta))
+            if isPtr(larr) && n > 0 && n <= 64 {
+                lvnum = n
+                for i in 0..<n {
+                    let lv = r64(larr + UInt64(i) * 8)
+                    if actorsSane(lv) { chosen = lv; break }
+                }
+            }
+        }
+        if chosen == 0 {
+            rlog("PersistentLevel 无效（W+0x30=0x%llx W+0xB8=0x%llx W+0xA8 数组 n=%d）", c30, cB8, lvnum)
+            return false
+        }
+        level = chosen
 
         // 本地 PlayerController → Pawn → 相机
         localPawn = 0
@@ -208,13 +232,12 @@ final class VKGameReader: ObservableObject {
                 }
             }
         }
-        // 本地队伍
         localTeam = -1
         if isPtr(localPawn) { localTeam = Int(ri(localPawn + off.actorTeam)) }
 
-        rlog("世界解析 world=0x%llx level=0x%llx gs=0x%llx pc=0x%llx pawn=0x%llx 相机=(%.0f,%.0f,%.0f) fov=%.0f",
-             world, level, gameState, pc, localPawn, camLoc.x, camLoc.y, camLoc.z, camFov)
-        return isPtr(level)
+        rlog("世界解析 world=0x%llx level=0x%llx(c30=0x%llx cB8=0x%llx) gs=0x%llx pc=0x%llx pawn=0x%llx fov=%.0f",
+             world, level, c30, cB8, gameState, pc, localPawn, camFov)
+        return true
     }
 
     private func isPtr(_ v: UInt64) -> Bool {
@@ -321,7 +344,7 @@ final class VKGameReader: ObservableObject {
 
         var out: [VKBox] = []
         var checked = 0
-        let lim = min(num, 512)
+        let lim = min(num, 256)
         for i in 0..<lim {
             let a = r64(arr + UInt64(i) * 8)
             if !isPtr(a) { continue }
@@ -340,7 +363,11 @@ final class VKGameReader: ObservableObject {
             let pz = rf(a + off.actorPos + 8)
             if !px.isFinite || !py.isFinite || !pz.isFinite { continue }
             if abs(px) > 1e6 || abs(py) > 1e6 || abs(pz) > 1e6 { continue }
-            let nm = fname(a, off.actorFName)
+            var nm = nameCache[a] ?? ""
+            if nm.isEmpty {
+                nm = fname(a, off.actorFName)
+                if !nm.isEmpty { nameCache[a] = nm }
+            }
             if nm.isEmpty { continue }
             checked += 1
             let pos = SIMD3<Double>(px, py, pz)
