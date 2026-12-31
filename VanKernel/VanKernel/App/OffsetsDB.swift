@@ -1,6 +1,6 @@
 //
 //  OffsetsDB.swift
-//  Van-内核 v1.0.8 —— ios-offsets-db（Koekenpan333/ios-offsets-db）27.x 全量偏移表
+//  Van-内核 v1.0.9 —— ios-offsets-db（Koekenpan333/ios-offsets-db）27.x 全量偏移表
 //  包内自带 1557 份（gzip），按 machine+build 查表；支持联网更新（多来源按序回退）
 //
 
