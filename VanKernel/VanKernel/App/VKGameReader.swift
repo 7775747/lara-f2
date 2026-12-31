@@ -271,9 +271,9 @@ final class VKGameReader: ObservableObject {
         if x2 <= 1 { return nil }
         let f = (screenH / 2) / tan(camFov * .pi / 360)
         let sx = screenW / 2 + (y1 * f / x2) / 1.0
-        let sy = screenH / 2 - (z2 * f / x2)
-        guard sx.isFinite, sy.isFinite else { return nil }
-        return (sx, sy)
+        let syPix = screenH / 2 - (z2 * f / x2)
+        guard sx.isFinite, syPix.isFinite else { return nil }
+        return (sx, syPix)
     }
 
     // MARK: - 一帧
