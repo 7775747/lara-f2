@@ -1,99 +1,174 @@
 workflows:
-  ios-lara:
-    name: Qingzhou ESP iOS
+  jinsb-van:
+    name: Van jinsb S3b
     instance_type: mac_mini_m2
     max_build_duration: 90
     environment:
       xcode: latest
     scripts:
-      - name: Build app
+      - name: Select newest Xcode
         script: |
-          set -o pipefail
-          SCHEME=$(xcodebuild -list -project lara.xcodeproj -json | python3 -c "import json,sys; print(json.load(sys.stdin)['project']['schemes'][0])")
-          echo "SCHEME=$SCHEME"
-          xcodebuild -project lara.xcodeproj -scheme "$SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-      - name: Package IPA
+          ls -d /Applications/Xcode*.app || true
+          NEW=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "NEW=$NEW"
+          if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW/Contents/Developer" || true; fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+      - name: Fetch jinsb (34306/jinsb, pinned 077185f2)
         script: |
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          echo "APP=$APP"
-          mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry QingzhouESP.ipa Payload
-          ls -l QingzhouESP.ipa
-    artifacts:
-      - QingzhouESP.ipa
-  ios-lara-cheat:
-    name: Qingzhou Cheat (one-button)
-    instance_type: mac_mini_m2
-    max_build_duration: 90
-    environment:
-      xcode: latest
-    scripts:
-      - name: Rename app to cheat name
+          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/077185f2bfdc48d6b5462a85187e3c8b908e5bd3
+          mkdir -p jinsb && tar -xzf /tmp/jinsb.tar.gz -C jinsb --strip-components=1
+          ls jinsb | head
+          test -f jinsb/jinsb.xcodeproj/project.pbxproj
+      - name: Install VkEsp tweak source into tweak_sources/VkEsp
         script: |
-          sed -i '' 's#<string>轻舟一键偏移抓取数据</string>#<string>计算器</string>#' lara/Info.plist
-          sed -i '' 's#<string>轻舟视界 · 作者：轻舟 QQ 3897925219</string>#<string>Calculator</string>#' lara/Info.plist
-      - name: Build box dylib
+          mkdir -p jinsb/tweak_sources/VkEsp
+          cp v3/jinsb/VkEsp_src/Tweak.x    jinsb/tweak_sources/VkEsp/Tweak.x
+          cp v3/jinsb/VkEsp_src/Makefile    jinsb/tweak_sources/VkEsp/Makefile
+          cp v3/jinsb/VkEsp_src/VkEsp.plist jinsb/tweak_sources/VkEsp/VkEsp.plist
+          ls -l jinsb/tweak_sources/VkEsp
+      - name: Install Van UI (SceneDelegate / ViewController / PrefsUI)
         script: |
+          cp v3/jinsb/ui/SceneDelegate.m  jinsb/jinsb/SceneDelegate.m
+          cp v3/jinsb/ui/ViewController.m jinsb/jinsb/ViewController.m
+          cp v3/jinsb/ui/PrefsUI.m        jinsb/jinsb/PrefsUI.m
+          ls -l jinsb/jinsb/SceneDelegate.m jinsb/jinsb/ViewController.m jinsb/jinsb/PrefsUI.m
+      - name: Patch host_statistics64 count for SDK 26.2 (iOS 27 expects 0x68 words)
+        script: |
+          python3 - <<'PY'
+          base = 'jinsb/jinsb/terminus/krw/'
+          block = ('#include <mach/host_info.h>\n'
+                   '#undef HOST_VM_INFO64_COUNT\n'
+                   '#define HOST_VM_INFO64_COUNT ((mach_msg_type_number_t)0x68)\n')
+          p = base + 'krw_bulk.m'
+          s = open(p).read()
+          a = '_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n               "24B156 HOST_VM_INFO64 count changed");'
+          assert a in s, 'bulk assert not found'
+          open(p, 'w').write(s.replace(a, block, 1))
+          p = base + 'krw_ane_read.m'
+          s = open(p).read()
+          a = ('_Static_assert(sizeof(vm_statistics64_data_t) == 0x1a0,\n'
+               '               "24B156 HOST_VM_INFO64 layout changed");\n'
+               '_Static_assert(HOST_VM_INFO64_COUNT == 0x68,\n'
+               '               "24B156 HOST_VM_INFO64 count changed");')
+          assert a in s, 'ane assert not found'
+          b = (block + 'typedef struct { uint32_t w[0x68]; } krw_vm_statistics64_27_t;\n'
+               '#define vm_statistics64_data_t krw_vm_statistics64_27_t\n')
+          open(p, 'w').write(s.replace(a, b, 1))
+          p = base + 'krw_ext.m'
+          s = open(p).read()
+          a = '#import <mach/mach_time.h>\n'
+          assert a in s, 'ext include anchor not found'
+          open(p, 'w').write(s.replace(a, a + block, 1))
+          print('patched host_statistics64 count for SDK 26.2')
+          PY
+      - name: Register VkEsp (TweakRT default-on list + Prefs schema) + Van app name
+        script: |
+          python3 - <<'PY'
+          import plistlib
+          p = 'jinsb/jinsb/TweakRT.m'
+          s = open(p).read()
+          old = 'static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay ";'
+          new = 'static NSString *const kTweaksOnByDefault = @" VkEsp ";'
+          assert old in s, 'kTweaksOnByDefault line not found'
+          open(p, 'w').write(s.replace(old, new, 1))
+          p = 'jinsb/jinsb/Prefs.m'
+          s = open(p).read()
+          anchor = '        @"DuoMirror": @['
+          block = ('        @"VkEsp": @[\n'
+                   '            SW(@"box", @"方框", YES),\n'
+                   '            SW(@"name", @"名字", YES),\n'
+                   '            SW(@"hp", @"血条", YES),\n'
+                   '            SW(@"dist", @"距离", YES),\n'
+                   '            SW(@"line", @"射线", YES),\n'
+                   '            SW(@"alert", @"预警", NO),\n'
+                   '            SW(@"team", @"队色（敌绿 / 非敌黄）", YES),\n'
+                   '            SL(@"boxWidth", @"框线宽", 2, 1, 5, 0.5),\n'
+                   '            SL(@"lineWidth", @"线条粗细", 1.5, 1, 5, 0.5),\n'
+                   '            SL(@"hpWidth", @"血条宽", 3, 2, 8, 1),\n'
+                   '            SL(@"maxDist", @"最远距离 (m)", 200, 20, 500, 10),\n'
+                   '            SL(@"alertDist", @"预警距离 (m)", 30, 5, 100, 5),\n'
+                   '            NOTE(@"Van和平精英 · 内核绘制：开关与样式即时生效。"),\n'
+                   '        ],\n')
+          assert anchor in s, 'Prefs anchor not found'
+          if '@"VkEsp"' not in s:
+              open(p, 'w').write(s.replace(anchor, block + anchor, 1))
+          p = 'jinsb/jinsb/Info.plist'
+          d = plistlib.load(open(p, 'rb'))
+          d['CFBundleDisplayName'] = 'Van'
+          d['CFBundleName'] = 'Van'
+          plistlib.dump(d, open(p, 'wb'))
+          PY
+          grep -n "kTweaksOnByDefault" jinsb/jinsb/TweakRT.m
+          grep -n "VkEsp" jinsb/jinsb/Prefs.m | head -4
+          grep -A1 "CFBundleDisplayName" jinsb/jinsb/Info.plist
+      - name: Compile VkEsp Tweak.x to arm64e asm + tweak_asm.py
+        script: |
+          set -e
+          ROOT="$PWD/jinsb"
+          APP="$ROOT/jinsb"
+          SRC="$ROOT/tweak_sources/VkEsp"
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib -isysroot "$SDK" -framework UIKit -framework Foundation -framework CoreGraphics boxdylib/box.m -o lara/box.dylib
-          codesign -f -s - lara/box.dylib || true
-          ls -l lara/box.dylib
-      - name: Build app
+          mkdir -p "$APP/Tweaks/VkEsp"
+          cp "$SRC/Tweak.x" /tmp/VkEsp_Tweak.m
+          xcrun --sdk iphoneos clang -arch arm64e -miphoneos-version-min=15.0 -isysroot "$SDK" -S -Os -g0 \
+            -fmodules -fno-objc-msgsend-selector-stubs -fobjc-arc \
+            -I"$SRC" -I"$APP" -include "$APP/RLTweak.h" \
+            -DTHEOS_PACKAGE_INSTALL_PREFIX='"/var/jb"' \
+            -fmacro-prefix-map="$SRC/"= \
+            -Wno-deprecated-declarations -Wno-unused -Wno-objc-method-access -Wno-incomplete-implementation -Wno-unguarded-availability \
+            /tmp/VkEsp_Tweak.m -o "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          test -s "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          python3 "$ROOT/tools/tweak_asm.py" "$APP/RLLocalClasses.h" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s"
+          grep -n "l_rl_tweak_name" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s" | head -3
+          grep -c "__rl_ctors\|__rl_clsrefs" "$APP/Tweaks/VkEsp/VkEsp_Tweak.s" || true
+      - name: Build jinsb (unsigned)
         script: |
           set -o pipefail
-          SCHEME=$(xcodebuild -list -project lara.xcodeproj -json | python3 -c "import json,sys; print(json.load(sys.stdin)['project']['schemes'][0])")
-          echo "SCHEME=$SCHEME"
-          xcodebuild -project lara.xcodeproj -scheme "$SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) CHEAT_MODE' PRODUCT_BUNDLE_IDENTIFIER=com.sys.calculator PRODUCT_NAME=Calculator build
-      - name: Bundle offline profiles
+          cd jinsb
+          xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Release -sdk iphoneos \
+            -derivedDataPath build ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.34306.jinsb \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Make fat binary (arm64e + arm64e.x1) and package IPA
         script: |
-          python3 tools/fetch_bundled_profiles.py build/Build/Products/Release-iphoneos
-      - name: Bundle device profiles (Terminus/Cyanide 全量机型表)
-        script: |
-          python3 tools/fetch_device_profiles.py build/Build/Products/Release-iphoneos
-      - name: Package IPA
-        script: |
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          echo "APP=$APP"
-          ls -l lara/box.dylib && cp lara/box.dylib "$APP/" && ls -l "$APP/box.dylib"
+          set -e
+          APP=$(find jinsb/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          X="$APP/jinsb"
+          echo "APP=$APP"; ls -l "$X"
+          cp "$X" /tmp/jinsb.arm64e; cp "$X" /tmp/jinsb.x1
+          python3 - /tmp/jinsb.x1 <<'PY'
+          import sys, struct
+          p = sys.argv[1]; d = bytearray(open(p, 'rb').read())
+          assert struct.unpack_from('<II', d, 0) == (0xfeedfacf, 0x100000c), 'not a thin arm64 Mach-O'
+          sub = struct.unpack_from('<I', d, 8)[0]; assert sub & 0xffffff == 2, 'not arm64e'
+          struct.pack_into('<I', d, 8, (sub & 0xff000000) | 12); open(p, 'wb').write(d)
+          print('x1 slice subtype patched to 12')
+          PY
+          lipo -create /tmp/jinsb.arm64e /tmp/jinsb.x1 -output "$X"
+          rm -f /tmp/jinsb.arm64e /tmp/jinsb.x1
+          echo "lipo -archs: $(lipo -archs "$X")"
+          python3 - "$X" <<'PY'
+          import sys, struct
+          b = open(sys.argv[1], 'rb').read()
+          magic, n = struct.unpack_from('>II', b, 0)
+          e = '>'
+          if magic == 0xbebafeca: e = '<'; magic, n = struct.unpack_from('<II', b, 0)
+          print('fat magic', hex(magic), 'archs', n)
+          assert magic == 0xcafebabe and n == 2, 'not a 2-slice fat binary'
+          subs = []
+          for i in range(n):
+              ct, cs, o, sz, al = struct.unpack_from(e + 'iiIII', b, 8 + i * 20)
+              print('  cputype', hex(ct), 'cpusubtype', cs & 0xffffff, 'offset', o, 'size', sz)
+              subs.append(cs & 0xffffff)
+          assert sorted(subs) == [2, 12], 'missing arm64e.x1 slice'
+          print('fat ok: subtype 2 + 12')
+          PY
+          echo "VkEsp strings: $(strings "$X" | grep -c VkEsp)"
+          cp jinsb/jinsb/Tweaks/VkEsp/VkEsp_Tweak.s VkEsp_Tweak.s
           mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry QingzhouCheat.ipa Payload
-          ls -l QingzhouCheat.ipa
+          zip -qry jinsb.ipa Payload
+          ls -l jinsb.ipa
     artifacts:
-      - QingzhouCheat.ipa
-  vankernel-ios:
-    name: VanKernel 1.0 (刷入内核页)
-    instance_type: mac_mini_m2
-    max_build_duration: 90
-    environment:
-      xcode: latest
-    scripts:
-      - name: Build VanKernel app
-        script: |
-          set -o pipefail
-          SCHEME=$(xcodebuild -list -project VanKernel/VanKernel.xcodeproj -json | python3 -c "import json,sys; print((json.load(sys.stdin)['project'].get('schemes') or ['VanKernel'])[0])")
-          echo "SCHEME=$SCHEME"
-          xcodebuild -project VanKernel/VanKernel.xcodeproj -scheme "$SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build_van CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-      - name: Bundle offline profiles (lara signed offsets)
-        script: |
-          python3 tools/fetch_bundled_profiles.py build_van/Build/Products/Release-iphoneos
-      - name: Bundle device profiles (Terminus/Cyanide 全量机型表)
-        script: |
-          python3 tools/fetch_device_profiles.py build_van/Build/Products/Release-iphoneos
-      - name: Bundle offsets db (ios-offsets-db 27.x 全量偏移)
-        script: |
-          python3 tools/fetch_offsets_db.py build_van/Build/Products/Release-iphoneos
-      - name: Bundle RemoteCall profiles (L1ght 按 machine+build)
-        script: |
-          APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          mkdir -p "$APP/remotecall_profiles"
-          cp tools/data/remotecall_profiles.json.gz "$APP/remotecall_profiles/remotecall_profiles.json.gz"
-          ls -l "$APP/remotecall_profiles"
-      - name: Package IPA
-        script: |
-          APP=$(find build_van/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          echo "APP=$APP"
-          mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry VanKernel.ipa Payload
-          ls -l VanKernel.ipa
-    artifacts:
-      - VanKernel.ipa
+      - jinsb.ipa
+      - VkEsp_Tweak.s
