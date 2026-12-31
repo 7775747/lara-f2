@@ -14,9 +14,9 @@ workflows:
           if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW/Contents/Developer" || true; fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
-      - name: Fetch jinsb (34306/jinsb, pinned d1157e7c)
+      - name: Fetch jinsb (34306/jinsb, pinned a25e44a6)
         script: |
-          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/d1157e7ccbe0d383ca7b37b52d8e255390ffac27
+          curl -L --retry 3 --connect-timeout 20 -o /tmp/jinsb.tar.gz https://codeload.github.com/34306/jinsb/tar.gz/a25e44a606ffac1ebea547fa199f0b256e8202f6
           mkdir -p jinsb && tar -xzf /tmp/jinsb.tar.gz -C jinsb --strip-components=1
           ls jinsb | head
           test -f jinsb/jinsb.xcodeproj/project.pbxproj
@@ -36,9 +36,9 @@ workflows:
       - name: Trim jinsb S4 - delete built-in tweaks and source tweaks, keep only VkEsp
         script: |
           set -e
-          rm -rf jinsb/jinsb/Tweaks/2nd jinsb/jinsb/Tweaks/Atria jinsb/jinsb/Tweaks/Cylinder jinsb/jinsb/Tweaks/Dock5 jinsb/jinsb/Tweaks/DuoMirror jinsb/jinsb/Tweaks/MilkyWay jinsb/jinsb/Tweaks/NetHUD
+          rm -rf jinsb/jinsb/Tweaks/2nd jinsb/jinsb/Tweaks/Atria jinsb/jinsb/Tweaks/Cylinder jinsb/jinsb/Tweaks/Dock5 jinsb/jinsb/Tweaks/DuoMirror jinsb/jinsb/Tweaks/MilkyWay jinsb/jinsb/Tweaks/NetHUD jinsb/jinsb/Tweaks/RealActionButton jinsb/jinsb/Tweaks/ClipLog jinsb/jinsb/Tweaks/Themes
           rm -rf jinsb/jinsb/Cylinder
-          rm -rf jinsb/tweak_sources/2nd jinsb/tweak_sources/Atria jinsb/tweak_sources/Cylinder jinsb/tweak_sources/Dock5 jinsb/tweak_sources/DuoMirror jinsb/tweak_sources/MilkyWay jinsb/tweak_sources/NetHUD
+          rm -rf jinsb/tweak_sources/2nd jinsb/tweak_sources/Atria jinsb/tweak_sources/Cylinder jinsb/tweak_sources/Dock5 jinsb/tweak_sources/DuoMirror jinsb/tweak_sources/MilkyWay jinsb/tweak_sources/NetHUD jinsb/tweak_sources/RealActionButton jinsb/tweak_sources/ClipLog jinsb/tweak_sources/Themes
           printf '{"name":"jinsb","packages":[]}\n' > jinsb/jinsb/default_source.json
           echo "Tweaks left:"; ls jinsb/jinsb/Tweaks
           echo "default_source:"; cat jinsb/jinsb/default_source.json
