@@ -17,10 +17,8 @@
 #include <string.h>
 #include "vk_bridge.h"
 
-// libkrw.m 导出的进程内读（lara krw_bridge.h 里的声明，这里本地声明）
-extern int krw_pid_pmap(uint32_t pid, uint64_t *out_pmap);
+// libkrw.m 导出的进程 pmap 读（lara krw_bridge.h 里的声明，这里本地声明）
 extern int krw_pid_read_in_pmap(uint64_t pmap, uint64_t va, void *out, size_t len);
-extern int krw_pid_read(uint32_t pid, uint64_t va, void *out, size_t len);
 
 static char gVkStatus[256] = "idle";
 static int gVkLastRc = 0;
@@ -216,14 +214,43 @@ int vk_game_proc_find(void) {
     return -1;
 }
 
+static uint64_t vk_find_proc_by_pid(int want);
 uint64_t vk_game_pmap(void) {
     if (!gVkGamePmap) {
         if (gVkGamePid < 0 && vk_game_proc_find() < 0) return 0;
-        uint64_t pm = 0;
-        if (krw_pid_pmap((uint32_t)gVkGamePid, &pm) != 0 || !pm) return 0;
-        gVkGamePmap = pm;
+        uint64_t proc = vk_find_proc_by_pid(gVkGamePid);
+        if (!proc) return 0;
+        uint64_t procro = 0, task = 0, map = 0, pmap = 0;
+        if (kread64(proc + off_proc_p_proc_ro, &procro) != 0) return 0;
+        procro = lara_profile_preserve_ptr(procro);
+        if (kread64(procro + off_proc_ro_pr_task, &task) != 0) return 0;
+        task = lara_profile_preserve_ptr(task);
+        if (kread64(task + off_task_map, &map) != 0) return 0;
+        map = lara_profile_preserve_ptr(map);
+        if (kread64(map + gProfileExtra.vm_map_pmap, &pmap) != 0) return 0;
+        pmap = lara_profile_preserve_ptr(pmap);
+        if (!pmap) return 0;
+        gVkGamePmap = pmap;
     }
     return gVkGamePmap;
+}
+
+static uint64_t vk_find_proc_by_pid(int want) {
+    uint64_t ap = ksym("allproc");
+    if (!ap) return 0;
+    uint64_t p = 0;
+    if (kread64(ap, &p) != 0 || !p) return 0;
+    for (int i = 0; i < 1024; ++i) {
+        if (!lara_profile_is_kptr(p)) break;
+        uint32_t pid = 0;
+        if (kread32(p + off_proc_p_pid, &pid) == 0 && (int)pid == want) return p;
+        uint64_t nxt = 0;
+        if (kread64(p + off_proc_p_list_le_next, &nxt) != 0) break;
+        nxt = lara_profile_preserve_ptr(nxt);
+        if (!nxt || nxt == p || !lara_profile_is_kptr(nxt)) break;
+        p = nxt;
+    }
+    return 0;
 }
 
 int vk_game_read(uint64_t va, void *buf, size_t len) {
