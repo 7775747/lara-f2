@@ -1,12 +1,14 @@
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.0.3 —— 首页 = 刷入内核页
+//  Van-内核 v1.0.4 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
 
 struct KernelHomeView: View {
     @StateObject private var model = VKKernelModel()
+    @StateObject private var reader = VKGameReader()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -15,6 +17,8 @@ struct KernelHomeView: View {
                 deviceCard
                 mainButton
                 checkCard
+                previewCard
+                exitCard
                 historyCard
             }
             .padding(16)
@@ -22,12 +26,20 @@ struct KernelHomeView: View {
         .background(Color(red: 0.055, green: 0.06, blue: 0.09).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear { model.bootstrap(); model.refreshOffsets() }
+        .onChange(of: model.ready) { ok in
+            if ok { reader.start() } else { reader.stop() }
+        }
+        .onChange(of: scenePhase) { ph in
+            if ph == .background && (model.ready || model.injecting) {
+                model.safeExit(reason: "退到后台") { reader.stop() }
+            }
+        }
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.0.3").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.0.4").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("清除跳过记录") {
                 model.clearSkips()
@@ -128,6 +140,69 @@ struct KernelHomeView: View {
                 .foregroundColor(.orange)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+
+            Button {
+                model.safeExit(reason: "手动") { reader.stop() }
+            } label: {
+                Text("安全退出")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.red.opacity(model.injecting || model.ready ? 0.6 : 0.2)))
+            }
+            .buttonStyle(.plain)
+            .disabled(!(model.injecting || model.ready))
+        }
+    }
+
+    private var previewCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("App 内预览（只验读取，不碰 SpringBoard）").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                Spacer()
+                Text(String(format: "人数 %d · %.0f fps · %@", reader.boxes.count, reader.fps,
+                            reader.state == 2 ? "对局" : (reader.state == 1 ? "大厅" : "未读")))
+                    .font(.system(size: 10, design: .monospaced)).foregroundColor(.gray)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    Rectangle().fill(Color.black.opacity(0.45))
+                    let k = geo.size.width / reader.screenW
+                    ForEach(reader.boxes) { b in
+                        Rectangle().stroke(Color.green, lineWidth: 1.5)
+                            .frame(width: max(2, b.w * k), height: max(2, b.h * k))
+                            .offset(x: b.sx * k, y: b.sy * k)
+                        Rectangle().fill(Color.red)
+                            .frame(width: 3, height: max(2, b.h * k * min(1, b.hp / 100.0)))
+                            .offset(x: b.sx * k - 5, y: b.sy * k + max(2, b.h * k) * (1 - min(1, b.hp / 100.0)))
+                        Text(String(format: "%@ %.0fm", b.name, b.dist))
+                            .font(.system(size: 8)).foregroundColor(.white)
+                            .offset(x: b.sx * k, y: b.sy * k - 10)
+                    }
+                }
+            }
+            .frame(height: 200)
+            .cornerRadius(8)
+            Text(reader.line).font(.system(size: 10)).foregroundColor(.gray)
+            if let l = reader.log.last { Text(l).font(.system(size: 9, design: .monospaced)).foregroundColor(.gray.opacity(0.8)) }
+        }
+        .padding(12)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(12)
+    }
+
+    private var exitCard: some View {
+        Group {
+            if !model.exitLine.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("安全退出日志").font(.system(size: 11, weight: .bold)).foregroundColor(.gray)
+                    Text(model.exitLine).font(.system(size: 8, design: .monospaced)).foregroundColor(.gray)
+                }
+                .padding(10)
+                .background(Color.white.opacity(0.04))
+                .cornerRadius(10)
+            }
         }
     }
 
