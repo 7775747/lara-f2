@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.0.5 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.0.6 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -309,7 +309,7 @@ extension VKKernelModel {
 extension VKKernelModel {
     func copyLogText(reader: VKGameReader) -> String {
         var L: [String] = []
-        L.append("== Van-内核 v1.0.5 日志 ==")
+        L.append("== Van-内核 v1.0.6 日志 ==")
         L.append("机型: \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build)")
         L.append("机型表: \(tableLine)")
         L.append("偏移表: \(offsetsLine)")
@@ -321,7 +321,7 @@ extension VKKernelModel {
         L.append("-- 安全退出 [exit] --")
         L.append(exitLine.isEmpty ? "（无）" : exitLine)
         L.append("-- 读取 [rd] --")
-        L.append("reader: state=\(reader.state) boxes=\(reader.boxes.count) fps=\(String(format: "%.1f", reader.fps)) line=\(reader.line)")
+        L.append("reader: state=\(reader.state) boxes=\(reader.boxes.count) fps=\(String(format: "%.1f", reader.fps)) line=\(reader.line) \(reader.statLine)")
         L.append(contentsOf: reader.log)
         L.append("-- 内核 --")
         L.append("last_rc=\(vk_last_rc()) step=\(String(cString: vk_last_step())) status=\(String(cString: vk_status_text()))")
