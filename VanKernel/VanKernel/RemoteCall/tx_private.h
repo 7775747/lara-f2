@@ -2,6 +2,9 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// v1.1.1: 最近一次 tx_kreadbuf 的真实 kread_buf 返回码（不吞成 -4）
+FOUNDATION_EXPORT int tx_last_read_rc(void);
+
 // Demo-only carrier controls. Bulk begin and end must remain paired. On a
 // socket target, the pair temporarily uses the acknowledged ANE cache and
 // restores the socket before it returns to normal buffer reads and writes.
