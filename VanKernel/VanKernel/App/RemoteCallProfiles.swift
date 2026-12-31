@@ -1,6 +1,6 @@
 //
 //  RemoteCallProfiles.swift
-//  Van-内核 v1.0.7 —— L1ght RemoteCall 按 machine+build 偏移表（含 va_layout 参数）
+//  Van-内核 v1.0.8 —— L1ght RemoteCall 按 machine+build 偏移表（含 va_layout 参数）
 //  来源：jaycetheog081-ux/L1ght RemoteCall/device_profiles/remotecall_profiles.json
 //  （1507 条 iphone19,2-24a446 runtime-validated；只保留 machine/build/version/remotecall/va_layout）
 //
