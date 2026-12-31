@@ -16,6 +16,10 @@ jobs:
           curl -L --retry 3 -o /tmp/cyanide.tar.gz https://codeload.github.com/kolbicz/Cyanide-terminus/tar.gz/refs/heads/main
           mkdir -p cyanide && tar -xzf /tmp/cyanide.tar.gz -C cyanide --strip-components=1
           ls cyanide | head
+      - name: Patch for Xcode 16.4 SDK (CPUFAMILY_ARM_HIDRA unknown)
+        run: |
+          sed -i '' 's/cpuFamily == CPUFAMILY_ARM_HIDRA);/cpuFamily == CPUFAMILY_ARM_DONAN);/' cyanide/Cyanide/kexploit/offsets.m
+          grep -n "CPUFAMILY_ARM_DONAN" cyanide/Cyanide/kexploit/offsets.m | head -3
       - name: Build Cyanide app
         run: |
           set -o pipefail
