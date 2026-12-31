@@ -670,10 +670,9 @@ static uint64_t RCIOPointerForAccess(uint64_t raw) {
 
 static BOOL RCIOWorkerRead64(uint64_t address, uint64_t *value,
                              const char *phase) {
-    // v1.1.1: 先 canonical（去 PAC/tag），失败重试 8 次（连续两次读到相同值才收），
-    // 并把真实 kread rc 打出来（原来被吞成 -4）。
-    uint64_t a = RCIOCanonicalize(address);
-    if (!a) a = address;
+    // v1.1.2: 地址绝不能去 tag（v1.1.1 的 RCIOCanonicalize 去过 tag → MTE tag check fault panic）。
+    //       保留调用方给的带 tag 指针（RCIOPointerForAccess 形式）；重试 8 次、连续两次相同才收。
+    uint64_t a = address;
     uint64_t prev = 0;
     int have = 0, status = 0;
     for (int i = 0; i < 8; ++i) {
