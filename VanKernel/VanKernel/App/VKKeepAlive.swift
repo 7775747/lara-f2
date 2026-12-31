@@ -1,6 +1,6 @@
 //
 //  VKKeepAlive.swift
-//  Van-内核 v1.0.8 —— 后台保活（静音音频循环 + beginBackgroundTask）
+//  Van-内核 v1.0.9 —— 后台保活（静音音频循环 + beginBackgroundTask）
 //
 
 import Foundation
