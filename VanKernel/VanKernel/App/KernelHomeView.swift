@@ -1,7 +1,7 @@
 import UIKit
 //
 //  KernelHomeView.swift
-//  Van-内核 v1.1.1 —— 首页 = 刷入内核页
+//  Van-内核 v1.1.2 —— 首页 = 刷入内核页
 //
 
 import SwiftUI
@@ -51,7 +51,7 @@ struct KernelHomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Van-内核").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
-            Text("v1.1.1").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
+            Text("v1.1.2").font(.system(size: 13, weight: .semibold)).foregroundColor(.gray)
             Spacer()
             Button("复制日志") {
                 UIPasteboard.general.string = model.copyLogText(reader: reader)
@@ -163,13 +163,31 @@ struct KernelHomeView: View {
                 .frame(maxWidth: .infinity)
 
             Button {
-                model.tip = "上屏：解析 RemoteCall 布局…"
-                VKOverlayFeed.shared.start(reader: reader)
+                if model.skipIds.contains("overlay.try") {
+                    model.tip = "上次崩在 overlay.try → 已自动跳过（先点「清除跳过记录」再试）"
+                    return
+                }
+                model.beginAttempt("overlay.try")
+                model.tip = "上屏 1/2：解析 RemoteCall 布局 + 自检（不写内存）…"
                 DispatchQueue.global(qos: .userInitiated).async {
+                    // 阶段 1：只解析布局（不写内存、不建窗）
+                    let pre = qz_target_layout_check()
+                    if pre < 0 {
+                        DispatchQueue.main.async {
+                            model.endAttempt()
+                            model.tip = "上屏 1/2 失败 rc=\(pre)（布局解析/自检未过，未写内存）"
+                        }
+                        return
+                    }
+                    DispatchQueue.main.async {
+                        model.tip = "上屏 2/2：布局 OK（SpringBoard pid=\(pre)），开始 RemoteCall…"
+                        VKOverlayFeed.shared.start(reader: reader)
+                    }
                     let rc = qz_term_overlay_run()
                     DispatchQueue.main.async {
                         VKOverlayFeed.shared.stop()
-                        model.tip = rc == 0 ? "上屏：RemoteCall demo 成功（看屏幕）" : "上屏失败 rc=\(rc)（看日志/复制日志）"
+                        model.endAttempt()
+                        model.tip = rc == 0 ? "上屏：RemoteCall demo 成功（看屏幕）" : "上屏 2/2 失败 rc=\(rc)（看日志/复制日志）"
                     }
                 }
             } label: {
