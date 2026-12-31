@@ -53,6 +53,10 @@ uint64_t vk_game_read64(uint64_t va);
 uint64_t vk_game_base(void);          // 游戏主程序 image base（扫描 pmap/mach-o）
 void vk_game_reset(void);
 
+/// v1.1.4: 把 stdout/stderr（[ov]/[vk][step]/libkrw 行）抓到文件，供复制日志读
+void vk_log_capture_init(const char *path);
+int vk_log_capture_tail(char *buf, int cap);
+
 /// gzip 解压（offsets_db 的 *.json.gz）；返回 0 成功，outLen 为解压长度
 int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *outLen);
 
