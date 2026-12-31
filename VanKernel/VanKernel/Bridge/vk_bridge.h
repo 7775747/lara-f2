@@ -25,6 +25,9 @@ int vk_kernel_start(void);
 /// 内核是否就绪
 int vk_kernel_ready(void);
 
+/// 安全退出：释放内核会话（krw_fini：ANE transport / socket 载体 / 页锁）
+int vk_kernel_stop(void);
+
 uint64_t vk_kernel_base(void);
 uint64_t vk_kernel_slide(void);
 uint64_t vk_static_kernel_base(void);
@@ -41,6 +44,14 @@ int vk_kread64_consistent(uint64_t addr, uint64_t *out);
 /// 最近一次 kread/kwrite 的真实返回码 + 步骤（不吞成 -4）
 int vk_last_rc(void);
 const char *vk_last_step(void);
+
+/// ---- 读取层（v1.0.4）：allproc → ShadowTrackerExtra → pmap → 读游戏内存 ----
+int vk_game_proc_find(void);          // 返回 pid；<0 未找到
+uint64_t vk_game_pmap(void);          // 游戏进程 pmap（缓存）
+int vk_game_read(uint64_t va, void *buf, size_t len);   // 0 成功
+uint64_t vk_game_read64(uint64_t va);
+uint64_t vk_game_base(void);          // 游戏主程序 image base（扫描 pmap/mach-o）
+void vk_game_reset(void);
 
 /// gzip 解压（offsets_db 的 *.json.gz）；返回 0 成功，outLen 为解压长度
 int vk_gunzip(const void *src, size_t srclen, void *dst, size_t dstcap, size_t *outLen);
