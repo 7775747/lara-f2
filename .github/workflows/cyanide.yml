@@ -27,6 +27,15 @@ jobs:
         run: |
           sed -i '' 's/cpuFamily == CPUFAMILY_ARM_HIDRA);/cpuFamily == CPUFAMILY_ARM_DONAN);/' cyanide/Cyanide/kexploit/offsets.m
           grep -n "CPUFAMILY_ARM_DONAN" cyanide/Cyanide/kexploit/offsets.m | head -3
+      - name: Add vk_esp tweak (S2 fixed square) + patch apply
+        run: |
+          cat v3/vk_esp.m >> cyanide/Cyanide/tweaks/hide_home_bar.m
+          python3 - <<'PY'
+          p='cyanide/Cyanide/tweaks/RepoTweaks.m'
+          s=open(p).read()
+          s=s.replace('bool repotweaks_apply_in_session(void) {','bool repotweaks_apply_in_session(void) {\n    { extern bool vk_esp_apply_in_session(void); vk_esp_apply_in_session(); }',1)
+          open(p,'w').write(s)
+          PY
       - name: Build Cyanide app
         run: |
           set -o pipefail
