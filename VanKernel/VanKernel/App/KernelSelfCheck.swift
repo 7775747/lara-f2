@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.1.3 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.1.4 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -309,7 +309,7 @@ extension VKKernelModel {
 extension VKKernelModel {
     func copyLogText(reader: VKGameReader) -> String {
         var L: [String] = []
-        L.append("== Van-内核 v1.1.3 日志 ==")
+        L.append("== Van-内核 v1.1.4 日志 ==")
         L.append("机型: \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build)")
         L.append("机型表: \(tableLine)")
         L.append("偏移表: \(offsetsLine)")
@@ -323,6 +323,12 @@ extension VKKernelModel {
         L.append("-- 读取 [rd] --")
         L.append("reader: state=\(reader.state) boxes=\(reader.boxes.count) fps=\(String(format: "%.1f", reader.fps)) line=\(reader.line) \(reader.statLine)")
         L.append(contentsOf: reader.log)
+        L.append("-- [ov] 内核/RemoteCall 日志（tail） --")
+        do {
+            var buf = [CChar](repeating: 0, count: 60000)
+            let n = vk_log_capture_tail(&buf, Int32(buf.count))
+            if n > 0 { L.append(String(cString: buf)) } else { L.append("（空）") }
+        }
         L.append("-- 保活 [ka] --")
         L.append(contentsOf: VKKeepAlive.shared.logLines)
         L.append("-- 内核 --")
