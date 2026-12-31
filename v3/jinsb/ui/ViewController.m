@@ -47,10 +47,6 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 @interface MainViewController ()
 @property (nonatomic, strong) UILabel *bigTitle;
 @property (nonatomic, strong) UILabel *statusLabel;
-@property (nonatomic, strong) UIView *panel;
-@property (nonatomic, strong) NSArray<UILabel *> *rowLabels;
-@property (nonatomic, strong) NSArray<UISwitch *> *rowSwitches;
-@property (nonatomic, strong) NSArray<NSString *> *rowKeys;
 @property (nonatomic, strong) UILabel *consoleTitle;
 @property (nonatomic, strong) UIButton *exportButton;
 @property (nonatomic, strong) UITextView *consoleView;
@@ -97,7 +93,6 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self.navigationController setNavigationBarHidden:YES animated:NO];
-    [self reloadSwitches];
     [self refresh];
 }
 
@@ -119,37 +114,6 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     self.statusLabel.font = [self mono:11 weight:UIFontWeightMedium];
     self.statusLabel.text = @"内核 —   已注入 —   框 0";
     [self.view addSubview:self.statusLabel];
-
-    self.panel = [UIView new];
-    self.panel.backgroundColor = [UIColor colorWithRed:0.035 green:0.055 blue:0.065 alpha:1.0];
-    self.panel.layer.cornerRadius = 12;
-    self.panel.layer.borderWidth = 1;
-    self.panel.layer.borderColor = [neon colorWithAlphaComponent:0.35].CGColor;
-    [self.view addSubview:self.panel];
-
-    NSArray<NSString *> *titles = @[@"方框", @"名字", @"血条", @"距离", @"射线", @"预警"];
-    NSArray<NSString *> *keys = @[@"box", @"name", @"hp", @"dist", @"line", @"alert"];
-    self.rowKeys = keys;
-    NSMutableArray<UILabel *> *lbs = [NSMutableArray array];
-    NSMutableArray<UISwitch *> *sws = [NSMutableArray array];
-    for (NSUInteger i = 0; i < titles.count; i++) {
-        UILabel *l = [UILabel new];
-        l.text = titles[i];
-        l.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
-        l.font = [self mono:14 weight:UIFontWeightMedium];
-        l.tag = 100 + (NSInteger)i;
-        [self.panel addSubview:l];
-        [lbs addObject:l];
-        UISwitch *s = [UISwitch new];
-        s.onTintColor = neon;
-        s.tag = 100 + (NSInteger)i;
-        s.on = [prefs_get(@"VkEsp", keys[i]) boolValue];
-        [s addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
-        [self.panel addSubview:s];
-        [sws addObject:s];
-    }
-    self.rowLabels = lbs;
-    self.rowSwitches = sws;
 
     self.consoleTitle = [UILabel new];
     self.consoleTitle.text = @"▍控制台";
@@ -214,15 +178,7 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     CGFloat pad = 14, top = safeTop + 4;
     self.bigTitle.frame = CGRectMake(pad, top, W - 2 * pad, 34);
     self.statusLabel.frame = CGRectMake(pad + 1, top + 36, W - 2 * pad, 16);
-    CGFloat panelY = top + 60, rowH = 40, panelH = 6 * rowH + 6;
-    self.panel.frame = CGRectMake(pad, panelY, W - 2 * pad, panelH);
-    for (NSUInteger i = 0; i < self.rowLabels.count; i++) {
-        CGFloat ry = 3 + (CGFloat)i * rowH;
-        self.rowLabels[i].frame = CGRectMake(14, ry, 160, rowH);
-        UISwitch *s = self.rowSwitches[i];
-        s.center = CGPointMake(self.panel.bounds.size.width - 14 - s.bounds.size.width / 2.0, ry + rowH / 2.0);
-    }
-    CGFloat conHeadY = panelY + panelH + 10;
+    CGFloat conHeadY = top + 62;
     self.consoleTitle.frame = CGRectMake(pad + 1, conHeadY, 140, 16);
     self.exportButton.frame = CGRectMake(W - pad - 68, conHeadY - 4, 68, 24);
     CGFloat btnH = 54, btnY = H - safeBot - 8 - btnH, gap = 10;
@@ -230,18 +186,6 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     self.closeButton.frame = CGRectMake(pad, btnY, closeW, btnH);
     self.injectButton.frame = CGRectMake(pad + closeW + gap, btnY, W - 2 * pad - closeW - gap, btnH);
     self.consoleView.frame = CGRectMake(pad, conHeadY + 22, W - 2 * pad, MAX(60, btnY - 10 - (conHeadY + 22)));
-}
-
-- (void)reloadSwitches {
-    for (NSUInteger i = 0; i < self.rowSwitches.count; i++) {
-        self.rowSwitches[i].on = [prefs_get(@"VkEsp", self.rowKeys[i]) boolValue];
-    }
-}
-
-- (void)switchChanged:(UISwitch *)s {
-    NSInteger i = s.tag - 100;
-    if (i < 0 || i >= (NSInteger)self.rowKeys.count) return;
-    prefs_set(@"VkEsp", self.rowKeys[i], @(s.on));
 }
 
 - (void)refresh {
