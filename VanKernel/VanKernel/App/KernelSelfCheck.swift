@@ -1,6 +1,6 @@
 //
 //  KernelSelfCheck.swift
-//  Van-内核 v1.1.1 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
+//  Van-内核 v1.1.2 —— 4 项内核自检 + 崩溃记忆（上次崩点自动跳过）
 //
 
 import Foundation
@@ -73,13 +73,13 @@ final class VKKernelModel: ObservableObject {
         skipIds = []
     }
 
-    private func beginAttempt(_ id: String) {
+    func beginAttempt(_ id: String) {
         let d = UserDefaults.standard
         d.set(id, forKey: kAttempt)
         d.synchronize()
     }
 
-    private func endAttempt() {
+    func endAttempt() {
         let d = UserDefaults.standard
         d.removeObject(forKey: kAttempt)
         d.synchronize()
@@ -309,7 +309,7 @@ extension VKKernelModel {
 extension VKKernelModel {
     func copyLogText(reader: VKGameReader) -> String {
         var L: [String] = []
-        L.append("== Van-内核 v1.1.1 日志 ==")
+        L.append("== Van-内核 v1.1.2 日志 ==")
         L.append("机型: \(VKDeviceCatalog.machine) / \(VKDeviceCatalog.build)")
         L.append("机型表: \(tableLine)")
         L.append("偏移表: \(offsetsLine)")
