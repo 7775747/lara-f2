@@ -1,0 +1,34 @@
+name: cyanide
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-cyanide:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Fetch Cyanide (kolbicz/Cyanide-terminus main)
+        run: |
+          curl -L --retry 3 -o /tmp/cyanide.tar.gz https://codeload.github.com/kolbicz/Cyanide-terminus/tar.gz/refs/heads/main
+          mkdir -p cyanide && tar -xzf /tmp/cyanide.tar.gz -C cyanide --strip-components=1
+          ls cyanide | head
+      - name: Build Cyanide app
+        run: |
+          set -o pipefail
+          cd cyanide
+          xcodebuild -project Cyanide.xcodeproj -scheme Cyanide -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA
+        run: |
+          APP=$(find cyanide/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry Cyanide.ipa Payload
+          ls -l Cyanide.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cyanide
+          path: Cyanide.ipa
