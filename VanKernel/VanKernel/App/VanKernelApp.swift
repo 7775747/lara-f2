@@ -1,6 +1,6 @@
 //
 //  VanKernelApp.swift
-//  Van-内核 v1.0.6 —— 唯一页面：刷入内核页
+//  Van-内核 v1.0.7 —— 唯一页面：刷入内核页
 //
 
 import SwiftUI
